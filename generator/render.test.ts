@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { render } from './render.ts';
 
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
@@ -62,6 +65,19 @@ test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pad
   assert.match(svgs['header.svg'], /@keyframes/);
 });
 
+test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
+  const nasty = `Tom & <Jerry> "say" 'hi'`;
+  const out = render(data, {
+    ...config,
+    name: nasty,
+    class: nasty,
+    tagline: nasty,
+    about: nasty,
+    connect: config.connect.map((link: { value: string }) => ({ ...link, value: nasty })),
+  });
+  for (const svg of Object.values(out.svgs)) wellFormed(svg);
+});
+
 test('kartu connect mengarah ke email, LinkedIn, portfolio dan Instagram', () => {
   const links = [...readme.matchAll(/<a href="([^"]+)"><img src="assets\/connect-/g)].map(([, href]) => href);
   assert.deepEqual(links, [
@@ -70,4 +86,18 @@ test('kartu connect mengarah ke email, LinkedIn, portfolio dan Instagram', () =>
     'https://erlangga.web.id',
     'https://www.instagram.com/erlanggahendrika_portofolio',
   ]);
+});
+
+test('node main.ts menulis semua SVG ke assets/ dan README.md dari fixture', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'profile-'));
+  try {
+    cpSync(new URL('.', import.meta.url), join(dir, 'generator'), { recursive: true });
+    const run = spawnSync(process.execPath, [join(dir, 'generator', 'main.ts')], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), readme);
+    assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
+    for (const [file, svg] of Object.entries(svgs)) assert.equal(readFileSync(join(dir, 'assets', file), 'utf8'), svg, file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
