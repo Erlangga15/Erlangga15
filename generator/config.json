@@ -1,0 +1,24 @@
+{
+  "name": "Erlangga Hendrika",
+  "class": "Web Developer",
+  "tagline": "Crafting web apps and the backends behind them",
+  "about": "Web developer from Indonesia who enjoys the parts of a product nobody sees: the APIs, the data models and the architecture that keeps it all standing. Most days I work in JavaScript and TypeScript with Node, React and Vue, and I reach for FastAPI when Python fits the job better. Still leveling up in system design, one side quest at a time.",
+  "inventory": [
+    { "name": "JavaScript", "rarity": "LEGENDARY" },
+    { "name": "TypeScript", "rarity": "LEGENDARY" },
+    { "name": "Node.js", "rarity": "LEGENDARY" },
+    { "name": "React", "rarity": "RARE" },
+    { "name": "Vue", "rarity": "RARE" },
+    { "name": "Express", "rarity": "RARE" },
+    { "name": "PostgreSQL", "rarity": "RARE" },
+    { "name": "MongoDB", "rarity": "RARE" },
+    { "name": "MySQL", "rarity": "COMMON" },
+    { "name": "FastAPI", "rarity": "COMMON" }
+  ],
+  "connect": [
+    { "label": "Email", "value": "angga.hendrika@gmail.com", "url": "mailto:angga.hendrika@gmail.com" },
+    { "label": "LinkedIn", "value": "in/erlanggahendrika", "url": "https://www.linkedin.com/in/erlanggahendrika" },
+    { "label": "Portfolio", "value": "erlangga.web.id", "url": "https://erlangga.web.id" },
+    { "label": "Instagram", "value": "@erlanggahendrika_portofolio", "url": "https://www.instagram.com/erlanggahendrika_portofolio" }
+  ]
+}
