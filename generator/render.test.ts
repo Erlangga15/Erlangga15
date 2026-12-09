@@ -40,14 +40,14 @@ const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g;
 
 const wellFormed = (xml: string) => {
   const stack: string[] = [];
-  for (const [tag, close, name, attrs, selfClose] of xml.matchAll(TAG)) {
+  for (const [tag, close, name, , selfClose] of xml.matchAll(TAG)) {
     if (close) assert.equal(stack.pop(), name, `penutup ${tag} tidak cocok`);
     else if (!selfClose) stack.push(name);
-    assert.ok(!/&(?!#\d+;|amp;|lt;|gt;|quot;|apos;)/.test(attrs), `entitas mentah di ${tag}`);
   }
   assert.deepEqual(stack, [], 'tag belum ditutup');
+  assert.ok(!/&(?!#\d+;|amp;|lt;|gt;|quot;|apos;)/.test(xml), 'entitas mentah');
   const leftover = xml.replace(TAG, '');
-  assert.ok(!/[<>]|&(?!#\d+;|amp;|lt;|gt;|quot;|apos;)/.test(leftover), 'markup rusak');
+  assert.ok(!/[<>]/.test(leftover), 'markup rusak');
 };
 
 const PALETTE = ['#0e1424', '#16203a', '#2c3f66', '#e8edf7', '#8fa1c4', '#f4a63a', '#3ec9b4'];
