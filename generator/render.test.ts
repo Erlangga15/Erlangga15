@@ -88,6 +88,12 @@ test('nama file connect tetap aman saat label memuat / dan "', () => {
   for (const file of Object.keys(out.svgs)) assert.match(file, /^[a-z0-9-]+\.svg$/);
 });
 
+test('setiap kartu connect menggambar ikon pikselnya', () => {
+  for (const file of Object.keys(svgs).filter((f) => f.startsWith('connect-'))) {
+    assert.match(svgs[file], /<rect x="\d+" y="\d+" width="3" height="3" fill="#3ec9b4"\/>/, file);
+  }
+});
+
 test('kartu connect mengarah ke email, LinkedIn, portfolio dan Instagram', () => {
   const links = [...readme.matchAll(/<a href="([^"]+)"><img src="assets\/connect-/g)].map(([, href]) => href);
   assert.deepEqual(links, [
