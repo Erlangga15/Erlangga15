@@ -37,8 +37,8 @@ const pixels = (rows: string[], x: number, y: number, size: number, colors: Reco
     colors[c] ? `<rect x="${x + i * size}" y="${y + j * size}" width="${size}" height="${size}" fill="${colors[c]}"/>` : '',
   )).join('');
 
-const panel = (w: number, h: number) =>
-  `<rect x="4.5" y="0.5" width="${w - 9}" height="${h - 1}" rx="6" fill="${C.panel}" stroke="${C.line}"/>`;
+const panel = (w: number, h: number, fill = C.panel) =>
+  `<rect x="4.5" y="0.5" width="${w - 9}" height="${h - 1}" rx="6" fill="${fill}" stroke="${C.line}"/>`;
 
 const wall = (w: number, h: number, inner = '') =>
   `<defs><clipPath id="frame"><rect x="4" width="${w - 8}" height="${h}" rx="6"/></clipPath>` +
@@ -48,7 +48,7 @@ const wall = (w: number, h: number, inner = '') =>
   `<stop offset="1" stop-color="${C.amber}" stop-opacity="0"/></radialGradient></defs>` +
   `<g clip-path="url(#frame)"><rect width="${w}" height="${h}" fill="${C.bg}"/>` +
   `<rect width="${w}" height="${h}" fill="url(#bricks)"/>${inner}</g>` +
-  `<rect x="4.5" y="0.5" width="${w - 9}" height="${h - 1}" rx="6" fill="none" stroke="${C.line}"/>`;
+  panel(w, h, 'none');
 
 const wrap = (words: string, max: number) => {
   const lines = [''];
@@ -111,26 +111,27 @@ function about(config: Config) {
   );
 }
 
-function connect(link: Link, valueSize: number) {
+function connect(link: Link, key: string, valueSize: number) {
   const w = 240;
   const h = 100;
   return svg(w, h,
     panel(w, h) +
-    pixels(ICONS[link.label.toLowerCase()] ?? [], 18, 18, 3, { '#': C.teal }) +
+    pixels(ICONS[key] ?? [], 18, 18, 3, { '#': C.teal }) +
     text(52, 36, 14, C.amber, link.label.toUpperCase(), ' font-weight="700" letter-spacing="2"') +
     pixels(ARROW, w - 30, 18, 2, { '#': C.mute }) +
     text(18, 74, valueSize, C.fg, link.value),
   );
 }
 
+const FOOTER = 'Thanks for stopping by, traveler. Progress saved.';
+
 function footer() {
   const h = 64;
-  const message = 'Thanks for stopping by, traveler. Progress saved.';
-  const half = (message.length * 14 * ADVANCE) / 2;
+  const half = (FOOTER.length * 14 * ADVANCE) / 2;
   return svg(W, h,
     wall(W, h) +
     pixels(GEM, W / 2 - half - 24, 28, 3, { '#': C.amber }) +
-    text(W / 2, 37, 14, C.mute, message, ` text-anchor="middle" textLength="${half * 2}"`) +
+    text(W / 2, 37, 14, C.mute, FOOTER, ` text-anchor="middle" textLength="${half * 2}"`) +
     pixels(GEM, W / 2 + half + 15, 28, 3, { '#': C.amber }),
   );
 }
@@ -151,14 +152,11 @@ export function render(data: Data, config: Config) {
       width: '100%',
     }],
     [{ file: 'about.svg', svg: about(config), alt: `About ${config.name}: ${config.about}`, width: '100%' }],
-    config.connect.map((link) => ({
-      file: `connect-${link.label.toLowerCase()}.svg`,
-      svg: connect(link, valueSize),
-      alt: `${link.label}: ${link.value}`,
-      width: '25%',
-      href: link.url,
-    })),
-    [{ file: 'footer.svg', svg: footer(), alt: 'Thanks for stopping by, traveler. Progress saved.', width: '100%' }],
+    config.connect.map((link) => {
+      const key = link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      return { file: `connect-${key}.svg`, svg: connect(link, key, valueSize), alt: `${link.label}: ${link.value}`, width: '25%', href: link.url };
+    }),
+    [{ file: 'footer.svg', svg: footer(), alt: FOOTER, width: '100%' }],
   ];
   const images = rows.flat();
   return {

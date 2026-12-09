@@ -36,15 +36,17 @@ test('README memuat header, about, 4 connect dan footer berurutan dengan alt yan
   assert.match(footer, /Thanks for stopping by/);
 });
 
+const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g;
+
 const wellFormed = (xml: string) => {
   const stack: string[] = [];
-  for (const [tag, close, name, attrs, selfClose] of xml.matchAll(/<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g)) {
+  for (const [tag, close, name, attrs, selfClose] of xml.matchAll(TAG)) {
     if (close) assert.equal(stack.pop(), name, `penutup ${tag} tidak cocok`);
     else if (!selfClose) stack.push(name);
     assert.ok(!/&(?!#\d+;|amp;|lt;|gt;|quot;|apos;)/.test(attrs), `entitas mentah di ${tag}`);
   }
   assert.deepEqual(stack, [], 'tag belum ditutup');
-  const leftover = xml.replace(/<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g, '');
+  const leftover = xml.replace(TAG, '');
   assert.ok(!/[<>]|&(?!#\d+;|amp;|lt;|gt;|quot;|apos;)/.test(leftover), 'markup rusak');
 };
 
@@ -76,6 +78,14 @@ test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
     connect: config.connect.map((link: { value: string }) => ({ ...link, value: nasty })),
   });
   for (const svg of Object.values(out.svgs)) wellFormed(svg);
+});
+
+test('nama file connect tetap aman saat label memuat / dan "', () => {
+  const out = render(data, {
+    ...config,
+    connect: config.connect.map((link: { label: string }) => ({ ...link, label: `${link.label} / "x"` })),
+  });
+  for (const file of Object.keys(out.svgs)) assert.match(file, /^[a-z0-9-]+\.svg$/);
 });
 
 test('kartu connect mengarah ke email, LinkedIn, portfolio dan Instagram', () => {
