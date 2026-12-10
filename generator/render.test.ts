@@ -608,11 +608,15 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
 
   on('2026-01-01').focus();
   assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01']);
-  const press = (key: string) => {
+  const press = (key: string, mods = {}) => {
     let prevented = false;
-    panel.on.keydown({ key, target: cells.find((cell) => cell.tabIndex === 0), preventDefault: () => { prevented = true; } });
+    panel.on.keydown({ key, ...mods, target: cells.find((cell) => cell.tabIndex === 0), preventDefault: () => { prevented = true; } });
     return prevented;
   };
+  for (const [key, mod] of [['ArrowLeft', 'altKey'], ['ArrowRight', 'metaKey'], ['Home', 'ctrlKey'], ['End', 'ctrlKey']]) {
+    assert.ok(!press(key, { [mod]: true }), `${mod}+${key} milik browser`);
+    assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01'], `${mod}+${key}`);
+  }
   for (const [key, date] of [['ArrowRight', '2026-01-08'], ['ArrowDown', '2026-01-09'], ['ArrowUp', '2026-01-08'], ['ArrowLeft', '2026-01-01']]) {
     assert.ok(press(key), key);
     assert.equal(dateOf({ 'aria-label': readout.textContent }), date, key);
