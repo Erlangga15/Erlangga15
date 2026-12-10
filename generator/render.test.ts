@@ -82,6 +82,61 @@ test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pad
   assert.match(svgs['header.svg'], /@keyframes/);
 });
 
+const statusOf = (svg: string) => svg.match(/<g id="status">(.*?)<\/g>/)?.[1] ?? '';
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const STATUS = 'START 2019 SHIFT Web Developer ACTIVE EVENT · Opened a PR in Erlangga15/DTI-FrontEndDevelopment · Dec 9';
+
+test('header memuat baris status START, SHIFT dan ACTIVE EVENT bertanggal "Mon D" tanpa "ago"; alt README memuat ketiganya', () => {
+  assert.equal(textOf(statusOf(svgs['header.svg'])), STATUS);
+  assert.doesNotMatch(svgs['header.svg'], /\bago\b/);
+  assert.match(images[0].alt, /\. Start 2019, shift Web Developer\. Active event: Opened a PR in Erlangga15\/DTI-FrontEndDevelopment · Dec 9\.$/);
+  const quiet = render({ ...data, event: 'Quietly questing' }, config);
+  assert.equal(textOf(statusOf(quiet.svgs['header.svg'])), 'START 2019 SHIFT Web Developer ACTIVE EVENT · Quietly questing');
+});
+
+test('baris status di dalam header, di bawah bar XP, badge tidak bertumpuk; event panjang dipotong dengan tanggal tetap tampil, elemen lain tidak bergeser', () => {
+  const long = `Opened a PR in Erlangga15/${'a-really-long-repository-name-'.repeat(4)}end · Dec 10`;
+  const outside = (svg: string) => svg.replace(statusOf(svg), '');
+  for (const event of [data.event, long, 'Quietly questing']) {
+    const svg = render({ ...data, event }, config).svgs['header.svg'];
+    const h = Number(svg.match(/^<svg [^>]*height="(\d+)"/)?.[1]);
+    const row = statusOf(svg);
+    const badges = [...row.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="3"/g)].map((m) => m.slice(1).map(Number));
+    const texts = [...row.matchAll(/<text x="([\d.]+)"[^>]*>(.*?)<\/text>/g)].map(([, x, content]) => [Number(x), textOf(content)] as const);
+    assert.equal(badges.length, 3, event);
+    assert.equal(texts.length, 3, event);
+    badges.forEach(([x, y, w, bh], i) => {
+      assert.ok(x >= 36 && x + w <= 924, `${event}: badge ${i} keluar sisi (${x}..${x + w})`);
+      assert.ok(y > 213.5 + 8 && y + bh <= h - 12, `${event}: badge ${i} y=${y} menimpa bar XP atau tepi bawah`);
+      if (i) assert.ok(badges[i - 1][0] + badges[i - 1][2] < x, `${event}: badge ${i} menimpa badge sebelumnya`);
+      const [tx, content] = texts[i];
+      assert.ok(tx > x && tx + content.length * 12 * 0.6 + 12 <= x + w, `${event}: teks ${content} keluar dari badge`);
+    });
+    assert.equal(outside(svg), outside(svgs['header.svg']), `${event}: elemen lain di header ikut berubah`);
+  }
+  const clipped = textOf(statusOf(render({ ...data, event: long }, config).svgs['header.svg']));
+  assert.match(clipped, /^START 2019 SHIFT Web Developer ACTIVE EVENT · Opened a PR in Erlangga15\/a-really-long-[\w-]+… · Dec 10$/);
+  assert.match(svgs['header.svg'], /<text x="480" y="148" [^>]*>LV\.6 WEB DEVELOPER</);
+  assert.match(svgs['header.svg'], /<rect x="[\d.]+" y="204\.5" width="15" height="9"/);
+});
+
+test('titik ACTIVE EVENT berdenyut pelan lewat opacity saja dan diam pada reduced motion, di header SVG dan halaman', () => {
+  const svg = svgs['header.svg'];
+  assert.match(statusOf(svg), /<rect class="pulse" [^>]*fill="#f4a63a"\/>/);
+  for (const css of [svg, page.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '']) {
+    const [, seconds] = css.match(/\.pulse\{animation:pulse ([\d.]+)s ease-in-out infinite\}/) ?? [];
+    assert.ok(Number(seconds) >= 2, `denyut ${seconds}s terlalu cepat`);
+    assert.equal(css.match(/@keyframes pulse\{([^{}]*\{[^}]*\})+\}/)?.[0], '@keyframes pulse{50%{opacity:0.4}}');
+    assert.ok(css.includes('@media (prefers-reduced-motion: reduce){*{animation:none!important}}'));
+  }
+});
+
+test('header halaman memuat baris status yang sama sebagai teks, di bawah tagline', () => {
+  const header = page.match(/<header>([\s\S]*?)<\/header>/)?.[1] ?? '';
+  assert.match(textOf(header), new RegExp(`${config.tagline} ${STATUS} Pick a room`));
+  assert.match(header, /<span class="pulse" aria-hidden="true"><\/span>/);
+});
+
 test('kursor berkedip berhenti sebelum 5 detik', () => {
   const [, seconds, count] = svgs['header.svg'].match(/\.cursor\{animation:blink ([\d.]+)s steps\(1\) (\d+)\}/) ?? [];
   assert.ok(Number(seconds) * Number(count) < 5);
@@ -413,7 +468,6 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
 const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
 const roomsOf = (html: string) => [...html.matchAll(/<g [^>]*class="room"[^>]*>/g)].map(([tag]) => attrsOf(tag));
 const panelOf = (html: string, room: string) => html.match(new RegExp(`<template id="room-${room}">([\\s\\S]*?)</template>`))?.[1] ?? '';
-const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hall terbuka di panel aria-live saat dimuat', () => {
   const rooms = roomsOf(page);

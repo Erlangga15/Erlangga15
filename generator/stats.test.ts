@@ -41,12 +41,14 @@ test('languages: 5 teratas + Other, persen 1 desimal berjumlah ±100, fork dibua
   assert.deepEqual(languages([]), []);
 });
 
-test('activeEvent: kata kerja + repo + tanggal "Mon D"; event private atau tanpa event menjadi Quietly questing', () => {
+test('activeEvent: kata kerja + repo + tanggal "Mon D", DeleteEvent dilewati; event private atau tanpa event menjadi Quietly questing', () => {
   const ev = (type: string, payload = {}, isPublic = true) => [{ type, public: isPublic, created_at: '2026-12-09T23:30:00Z', repo: { name: 'Erlangga15/saku' }, payload }];
   assert.equal(activeEvent(ev('PullRequestEvent', { action: 'opened' })), 'Opened a PR in Erlangga15/saku · Dec 9');
   assert.equal(activeEvent(ev('PullRequestEvent', { action: 'closed', pull_request: { merged: true } })), 'Merged a PR in Erlangga15/saku · Dec 9');
   assert.equal(activeEvent(ev('PullRequestEvent', { action: 'merged' })), 'Merged a PR in Erlangga15/saku · Dec 9');
-  assert.equal(activeEvent(ev('DeleteEvent', { ref_type: 'branch' })), 'Deleted a branch in Erlangga15/saku · Dec 9');
+  const [deleted] = ev('DeleteEvent', { ref_type: 'branch' });
+  assert.equal(activeEvent([deleted, deleted, { ...deleted, type: 'PushEvent', created_at: '2026-12-01T08:00:00Z' }]), 'Pushed to Erlangga15/saku · Dec 1');
+  assert.equal(activeEvent([deleted]), 'Quietly questing');
   assert.equal(activeEvent(ev('PushEvent')), 'Pushed to Erlangga15/saku · Dec 9');
   assert.equal(activeEvent(ev('SomethingNewEvent')), 'Active in Erlangga15/saku · Dec 9');
   assert.equal(activeEvent(ev('PushEvent', {}, false)), 'Quietly questing');
