@@ -55,14 +55,14 @@ test('activeEvent: kata kerja + repo + tanggal "Mon D"; event private atau tanpa
 });
 
 type Call = { url: string; token: string; body: string };
-const fakeApi = (opts: { viewer?: string; reject?: string } = {}) => {
+const fakeApi = (opts: { viewer?: string; reject?: string; status?: number } = {}) => {
   const calls: Call[] = [];
   const years = Object.fromEntries(Array.from({ length: new Date().getUTCFullYear() - 2007 }, (_, i) => [`y${2008 + i}`, { contributionCalendar: { totalContributions: i ? 0 : fixture.allTime } }]));
   const fetch = async (url: string, init: { headers: Record<string, string>; body?: string }) => {
     const token = init.headers.authorization.replace(/^bearer /, '');
     const body = init.body ?? '';
     calls.push({ url, token, body });
-    if (token === opts.reject) return new Response('{"message":"Bad credentials"}', { status: 401 });
+    if (token === opts.reject) return new Response('{"message":"Bad credentials"}', { status: opts.status ?? 401 });
     if (url.endsWith('/users/Erlangga15/events/public?per_page=10')) return Response.json(api.events);
     if (body.includes('viewer { login }')) return Response.json({ data: { viewer: { login: opts.viewer ?? 'Erlangga15' } } });
     if (body.includes('pageInfo')) {
@@ -125,15 +125,19 @@ test('setiap variabel yang dideklarasikan query GraphQL juga dipakai (GitHub men
   }
 });
 
-test('401 pada PROFILE_TOKEN memicu ulang dengan GITHUB_TOKEN beserta peringatan; gagal juga kalau token kedua ditolak', async (t) => {
+test('401 atau 403 pada PROFILE_TOKEN memicu ulang dengan GITHUB_TOKEN beserta peringatan; gagal juga kalau token kedua ditolak', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const fake = fakeApi({ reject: 'tok-A' });
   const data = await withFetch(fake, () => fetchData(['tok-A', 'tok-B'], 'Erlangga15'));
   assert.equal(fake.calls[0].token, 'tok-A');
   assert.ok(fake.calls.slice(1).every((c) => c.token === 'tok-B'));
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(String(warn.mock.calls[0].arguments[0]), /PROFILE_TOKEN.*401.*GITHUB_TOKEN/);
-  assert.doesNotMatch(String(warn.mock.calls[0].arguments[0]), /tok-A|tok-B/);
+  assert.equal(warn.mock.calls[0].arguments[0], 'PROFILE_TOKEN rejected (HTTP 401); retrying with GITHUB_TOKEN.');
   assert.equal(data.stats.pullRequests, fixture.stats.pullRequests);
+  const forbidden = fakeApi({ reject: 'tok-A', status: 403 });
+  const retried = await withFetch(forbidden, () => fetchData(['tok-A', 'tok-B'], 'Erlangga15'));
+  assert.ok(forbidden.calls.slice(1).every((c) => c.token === 'tok-B'));
+  assert.equal(warn.mock.calls[1].arguments[0], 'PROFILE_TOKEN rejected (HTTP 403); retrying with GITHUB_TOKEN.');
+  assert.equal(retried.stats.pullRequests, fixture.stats.pullRequests);
   await assert.rejects(withFetch(fakeApi({ reject: 'only' }), () => fetchData(['only'], 'Erlangga15')), /HTTP 401/);
 });

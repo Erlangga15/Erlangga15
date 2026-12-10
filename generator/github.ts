@@ -90,7 +90,7 @@ export async function fetchData([token, fallback]: string[], login: string): Pro
   } catch (error) {
     const status = error instanceof Error && error.message.match(AUTH_FAILED)?.[1];
     if (!fallback || !status) throw error;
-    console.warn(`PROFILE_TOKEN rejected (HTTP ${status}); retrying with GITHUB_TOKEN, public data only.`);
+    console.warn(`PROFILE_TOKEN rejected (HTTP ${status}); retrying with GITHUB_TOKEN.`);
     return fetchWith(fallback, login);
   }
 }

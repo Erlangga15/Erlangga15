@@ -1,7 +1,7 @@
 type Calendar = { weeks: { contributionDays: { date: string; contributionCount: number }[] }[] };
 export type RepoLanguages = { isFork: boolean; languages: { edges: { size: number; node: { name: string; color: string | null } }[] } };
 export type Language = { name: string; color: string; percent: number };
-export type GitHubEvent = { type: string; public: boolean; created_at: string; repo: { name: string }; payload: { action?: string; ref_type?: string; pull_request?: { merged?: boolean } } };
+type GitHubEvent = { type: string; public: boolean; created_at: string; repo: { name: string }; payload: { action?: string; ref_type?: string; pull_request?: { merged?: boolean } } };
 
 const MUTE = '#8fa1c4';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -37,11 +37,12 @@ export function languages(repos: RepoLanguages[]): Language[] {
   return top.map(({ name, color, size }) => ({ name, color, percent: Math.round((size / total) * 1000) / 10 }));
 }
 
+const did = (action?: string) => (action === 'opened' ? 'Opened' : action === 'closed' ? 'Closed' : 'Updated');
 const VERBS: Record<string, (p: GitHubEvent['payload']) => string> = {
   PushEvent: () => 'Pushed to',
-  PullRequestEvent: (p) => (p.action === 'merged' || (p.action === 'closed' && p.pull_request?.merged) ? 'Merged a PR in' : `${p.action === 'opened' ? 'Opened' : p.action === 'closed' ? 'Closed' : 'Updated'} a PR in`),
+  PullRequestEvent: (p) => (p.action === 'merged' || (p.action === 'closed' && p.pull_request?.merged) ? 'Merged a PR in' : `${did(p.action)} a PR in`),
   PullRequestReviewEvent: () => 'Reviewed a PR in',
-  IssuesEvent: (p) => `${p.action === 'opened' ? 'Opened' : p.action === 'closed' ? 'Closed' : 'Updated'} an issue in`,
+  IssuesEvent: (p) => `${did(p.action)} an issue in`,
   IssueCommentEvent: () => 'Commented in',
   CreateEvent: (p) => (p.ref_type === 'repository' ? 'Created' : `Created a ${p.ref_type ?? 'ref'} in`),
   DeleteEvent: (p) => `Deleted a ${p.ref_type ?? 'ref'} in`,
