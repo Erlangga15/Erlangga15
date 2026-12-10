@@ -304,7 +304,7 @@ export function render(data: Data, config: Config) {
   const valueSize = Math.min(14, Math.floor((204 / (longest * ADVANCE)) * 10) / 10);
   const stats = { level: Math.floor(data.allTime / XP_PER_LEVEL) + 1, xp: data.allTime % XP_PER_LEVEL, xpNext: XP_PER_LEVEL };
   for (const { name, rarity } of config.inventory) {
-    if (!RARITY[rarity]) throw new Error(`config.json: inventory item ${name} has rarity ${rarity}; use one of ${Object.keys(RARITY).join(', ')}.`);
+    if (!Object.hasOwn(RARITY, rarity)) throw new Error(`config.json: inventory item ${name} has rarity ${rarity}; use one of ${Object.keys(RARITY).join(', ')}.`);
   }
   const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== PROFILE_REPO);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);

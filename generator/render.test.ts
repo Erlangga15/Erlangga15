@@ -165,6 +165,7 @@ test('inventory menggambar setiap item config beserta rarity-nya', () => {
   }
   assert.match(svg, />10</);
   assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'EPIC' }] }), /Go.*EPIC.*LEGENDARY, RARE, COMMON/);
+  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'toString' }] }), /Go.*toString.*LEGENDARY, RARE, COMMON/);
 });
 
 const repo = (name: string, extra: object = {}) => ({
