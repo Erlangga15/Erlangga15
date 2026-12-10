@@ -24,3 +24,5 @@ rmSync(new URL('assets/', root), { recursive: true, force: true });
 mkdirSync(new URL('assets/', root), { recursive: true });
 for (const [file, svg] of Object.entries(result.svgs)) writeFileSync(new URL(`assets/${file}`, root), svg);
 writeFileSync(new URL('README.md', root), result.readme);
+mkdirSync(new URL('site/', root), { recursive: true });
+writeFileSync(new URL('site/index.html', root), result.page);
