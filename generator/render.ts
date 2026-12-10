@@ -28,7 +28,8 @@ const FONT = `ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono',
 const ADVANCE = 0.6;
 const W = 960;
 const XP_PER_LEVEL = 500;
-const MAP_URL = 'https://erlangga.web.id';
+const PAGE_URL = 'https://erlangga15.github.io/Erlangga15/';
+const PAGE_NAME = PAGE_URL.replace(/^https:\/\/|\/$/g, '');
 const TILE: Record<Level, string> = {
   NONE: `fill="${C.bg}"`,
   FIRST_QUARTILE: `fill="${C.teal}" fill-opacity="0.3"`,
@@ -175,7 +176,7 @@ function dungeon(calendar: Data['calendar']) {
     ['Mon', 'Wed', 'Fri'].map((day, i) => text(36, y0 + (i * 2 + 1) * step + 11, 12, C.mute, day)).join('') +
     `<g id="days">${days}</g>` +
     pixels(ARROW, 36, 226, 2, { '#': C.teal }) +
-    text(54, 235, 12, C.mute, new URL(MAP_URL).host) +
+    text(54, 235, 12, C.mute, PAGE_NAME) +
     text(legendX - 8, 235, 12, C.mute, 'Less', ' text-anchor="end"') +
     `<g id="legend">${levels.map((level, i) => tile(legendX + i * step, 225, level)).join('')}</g>` +
     text(right - 36, 235, 12, C.mute, 'More'),
@@ -511,13 +512,14 @@ export function render(data: Data, config: Config) {
       svg: header(stats, config),
       alt: `${config.name}, level ${stats.level} ${config.class}. ${config.tagline}. XP ${stats.xp} of ${stats.xpNext} to level ${stats.level + 1}.`,
       width: '100%',
+      href: PAGE_URL,
     }],
     [{
       file: 'dungeon.svg',
       svg: dungeon(data.calendar),
-      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens ${new URL(MAP_URL).host}.`,
+      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens the interactive dungeon map at ${PAGE_NAME}.`,
       width: '100%',
-      href: MAP_URL,
+      href: PAGE_URL,
     }],
     [{
       file: 'inventory.svg',
