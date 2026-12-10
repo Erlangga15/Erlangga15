@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -238,9 +238,10 @@ test('kartu quest repo menampilkan nama, bahasa dan bintang', () => {
   assert.match(svg, />No language</);
 });
 
-const runMain = (args: string[], env: Record<string, string>, preload = '') => {
+const runMain = (args: string[], env: Record<string, string>, preload = '', setup?: (dir: string) => void) => {
   const dir = mkdtempSync(join(tmpdir(), 'profile-'));
   cpSync(new URL('.', import.meta.url), join(dir, 'generator'), { recursive: true });
+  setup?.(dir);
   const flags = preload ? ['--import', `data:text/javascript,${encodeURIComponent(preload)}`] : [];
   const run = spawnSync(process.execPath, [...flags, join(dir, 'generator', 'main.ts'), ...args], {
     encoding: 'utf8',
@@ -256,6 +257,96 @@ test('node main.ts --fixture menulis semua SVG ke assets/ dan README.md dari fix
     assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), readme);
     assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
     for (const [file, svg] of Object.entries(svgs)) assert.equal(readFileSync(join(dir, 'assets', file), 'utf8'), svg, file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const staleAssets = (dir: string) => {
+  mkdirSync(join(dir, 'assets'));
+  writeFileSync(join(dir, 'assets', 'connect-old.svg'), 'old');
+  writeFileSync(join(dir, 'README.md'), 'old');
+};
+
+test('render berhasil menghapus SVG lama di assets/ yang tidak lagi dibuat', () => {
+  const { dir, run } = runMain(['--fixture'], {}, '', staleAssets);
+  try {
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('render gagal membiarkan assets/ dan README.md lama utuh', () => {
+  const { dir, run } = runMain([], {}, '', staleAssets);
+  try {
+    assert.notEqual(run.status, 0);
+    assert.deepEqual(readdirSync(join(dir, 'assets')), ['connect-old.svg']);
+    assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), 'old');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const workflow = readFileSync(new URL('../.github/workflows/profile.yml', import.meta.url), 'utf8');
+
+test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents: write', () => {
+  assert.match(workflow, /^ {2}schedule:\n {4}- cron: '0 \*\/6 \* \* \*'$/m);
+  assert.match(workflow, /^ {2}workflow_dispatch:$/m);
+  assert.match(workflow, /^ {2}push:\n(?: {4}.*\n)* {4}paths:\n(?: {6}- .*\n)* {6}- 'generator\/\*\*'$/m);
+  assert.match(workflow, /PROFILE_TOKEN: \$\{\{ secrets\.PROFILE_TOKEN \|\| github\.token \}\}/);
+  assert.deepEqual(workflow.match(/^permissions:\n((?: {2}.*\n)+)/m)?.[1], '  contents: write\n');
+  assert.equal(workflow.match(/permissions:/g)?.length, 1);
+});
+
+test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak saat push', () => {
+  assert.match(workflow, /- uses: actions\/checkout@v5\n {8}with:\n {10}ref: \$\{\{ github\.ref_name \}\}$/m);
+  assert.match(workflow, /^concurrency: profile$/m);
+});
+
+test('workflow: Node 24 lewat setup-node@v5, test jalan sebelum generator', () => {
+  assert.match(workflow, /- uses: actions\/setup-node@v5\n {8}with:\n {10}node-version: 24$/m);
+  assert.match(workflow, /- run: node --test\n {6}- run: node generator\/main\.ts$/m);
+});
+
+test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat assets/ berubah', () => {
+  const block = workflow.match(/- name: Commit changes\n( +)run: \|\n((?:\1  .*\n?)+)/);
+  assert.ok(block, 'langkah Commit changes tidak ditemukan');
+  const script = block[2].replace(new RegExp(`^${block[1]}  `, 'gm'), '');
+  const dir = mkdtempSync(join(tmpdir(), 'workflow-'));
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const step = () => spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { cwd: work, encoding: 'utf8' });
+  const work = join(dir, 'work');
+  try {
+    git(dir, 'init', '-q', '--bare', 'remote.git');
+    git(dir, 'clone', '-q', 'remote.git', 'work');
+    mkdirSync(join(work, 'assets'));
+    writeFileSync(join(work, 'assets', 'header.svg'), 'a');
+    writeFileSync(join(work, 'assets', 'connect-old.svg'), 'old');
+    writeFileSync(join(work, 'README.md'), 'r');
+    git(work, 'add', '-A');
+    git(work, 'commit', '-qm', 'init');
+    git(work, 'push', '-q', '-u', 'origin', 'HEAD');
+    const remoteHead = () => git(dir, '--git-dir=remote.git', 'rev-parse', 'HEAD');
+    const before = remoteHead();
+
+    const idle = step();
+    assert.equal(idle.status, 0, idle.stderr);
+    assert.match(idle.stdout, /No changes\./);
+    assert.equal(remoteHead(), before);
+
+    writeFileSync(join(work, 'assets', 'header.svg'), 'b');
+    rmSync(join(work, 'assets', 'connect-old.svg'));
+    const changed = step();
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.notEqual(remoteHead(), before);
+    assert.equal(git(dir, '--git-dir=remote.git', 'log', '-1', '--format=%an'), 'github-actions[bot]');
+    assert.equal(git(dir, '--git-dir=remote.git', 'ls-tree', '-r', '--name-only', 'HEAD'), 'README.md\nassets/header.svg');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
