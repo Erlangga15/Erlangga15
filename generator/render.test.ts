@@ -115,6 +115,14 @@ test('level dan bar XP dihitung dari total kontribusi sepanjang akun, 500 XP per
   }
 });
 
+test('bar XP header terisi sebanding dengan sisa XP, 20 segmen', () => {
+  for (const [allTime, filled] of [[2576, 3], [0, 0], [500, 0], [1250, 10]]) {
+    const segments = [...render({ ...data, allTime }, config).svgs['header.svg'].matchAll(/<rect [^>]*width="15" height="9" fill="(#[0-9a-f]{6})"/g)];
+    assert.equal(segments.length, 20, `total ${allTime}`);
+    assert.equal(segments.filter(([, fill]) => fill === '#3ec9b4').length, filled, `total ${allTime}`);
+  }
+});
+
 test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama dengan legendanya', () => {
   const svg = svgs['dungeon.svg'];
   const days = data.calendar.weeks.flatMap((week: { contributionDays: unknown[] }) => week.contributionDays);
