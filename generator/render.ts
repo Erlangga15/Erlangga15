@@ -243,18 +243,27 @@ function locked() {
   );
 }
 
-const questImage = (repo: Repo | undefined, now: string, file: string): Image => {
-  if (!repo) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
-  const description = repo.description?.trim() || 'No description';
-  const language = repo.primaryLanguage?.name ?? 'No language';
-  const status = Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI';
-  const stars = `${count(repo.stargazerCount)} star${repo.stargazerCount === 1 ? '' : 's'}`;
+type Quest = { name: string; url: string; description: string; language: string; stars: number; status: string };
+
+const questOf = (repo: Repo, now: string): Quest => ({
+  name: repo.name,
+  url: repo.url,
+  description: repo.description?.trim() || 'No description',
+  language: repo.primaryLanguage?.name ?? 'No language',
+  stars: repo.stargazerCount,
+  status: Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI',
+});
+
+const stars = (n: number) => `${count(n)} star${n === 1 ? '' : 's'}`;
+
+const questImage = (q: Quest | undefined, file: string): Image => {
+  if (!q) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
   return {
     file,
-    svg: quest(repo.name, description, language, repo.stargazerCount, status),
-    alt: `Quest ${repo.name}: ${status}. ${description.replace(/\.$/, '')}. ${language}, ${stars}.`,
+    svg: quest(q.name, q.description, q.language, q.stars, q.status),
+    alt: `Quest ${q.name}: ${q.status}. ${q.description.replace(/\.$/, '')}. ${q.language}, ${stars(q.stars)}.`,
     width: '50%',
-    href: repo.url,
+    href: q.url,
   };
 };
 
@@ -268,6 +277,8 @@ function about(config: Config) {
     lines.map((line, i) => text(36, 94 + i * 30, 18, C.fg, line)).join(''),
   );
 }
+
+const linkKey = (link: Link) => link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 function connect(link: Link, key: string, valueSize: number) {
   const w = 240;
@@ -294,6 +305,169 @@ function footer() {
   );
 }
 
+const T = 10;
+const CORRIDOR = 9;
+const ROOM_H = 6;
+const STACK = 560;
+type Room = { id: string; label: string; name: string; x: number; y: number; w: number; icon: [string[], Record<string, string>]; body: string; dashed?: boolean };
+
+const px = (rows: string[], colors: Record<string, string>) =>
+  `<svg class="px" width="${rows[0].length * 3}" height="${rows.length * 3}" viewBox="0 0 ${rows[0].length} ${rows.length}" aria-hidden="true">` +
+  `${pixels(rows, 0, 0, 1, colors)}</svg>`;
+
+const heading = (icon: string, title: string) => `<h2>${icon}<span>${esc(title)}</span></h2>`;
+
+const questBody = (q: Quest | undefined) =>
+  q
+    ? heading(px(MARK, { '#': C.amber }), q.name) +
+      `<p class="desc">${esc(q.description)}</p>` +
+      `<ul class="meta"><li><span class="lang"></span>${esc(q.language)}</li>` +
+      `<li>${px(STAR, { '#': C.amber })}${stars(q.stars)}</li>` +
+      `<li lang="id" class="status${q.status === 'BERJALAN' ? ' live' : ''}">${q.status}</li></ul>` +
+      `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on <span class="nw">GitHub${px(ARROW, { '#': C.teal })}</span></a>`
+    : heading(px(LOCK, { '#': C.mute }), 'Locked quest') + '<p class="desc">A new public repo unlocks this slot.</p>';
+
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total: number) {
+  const rooms: Room[] = [
+    ...quests.map((q, i) => ({
+      id: `quest-${i + 1}`,
+      label: `Quest ${i + 1}`,
+      name: `Quest ${i + 1}: ${q ? q.name : 'locked'}`,
+      x: 1 + i * 8,
+      y: 1,
+      w: 7,
+      icon: (q ? [MARK, { '#': C.amber }] : [LOCK, { '#': C.line }]) as Room['icon'],
+      body: questBody(q),
+      dashed: !q,
+    })),
+    {
+      id: 'armory', label: 'Armory', name: 'Armory: inventory', x: 1, y: 12, w: 9,
+      icon: [CHEST, { '#': C.teal }],
+      body: heading(px(CHEST, { '#': C.teal }), 'Armory') +
+        `<p class="desc">${config.inventory.length} items</p><ul class="items">` +
+        config.inventory.map(({ name, rarity }) =>
+          `<li data-rarity="${esc(rarity)}">${px(JEWEL, { '#': RARITY[rarity].ink })}<span>${esc(name)}</span><span class="rarity">${esc(rarity)}</span></li>`,
+        ).join('') + '</ul>',
+    },
+    {
+      id: 'hall', label: 'Hall', name: 'Hall: about and connect', x: 12, y: 12, w: 9,
+      icon: [SCROLL, { '#': C.teal }],
+      body: heading(px(SCROLL, { '#': C.teal }), 'Hall') +
+        `<p>${esc(config.about)}</p><h3>Connect</h3><ul class="links">` +
+        config.connect.map((link) => {
+          const icon = ICONS[linkKey(link)];
+          return `<li><a href="${esc(link.url)}">${icon ? px(icon, { '#': C.teal }) : ''}` +
+            `<span><b>${esc(link.label)}</b>${esc(link.value)}</span></a></li>`;
+        }).join('') + '</ul>',
+    },
+    {
+      id: 'arena', label: 'Arena', name: 'Arena: contributions', x: 23, y: 12, w: 9,
+      icon: [FLAME, { a: C.amber, f: C.fg }],
+      body: heading(px(FLAME, { a: C.amber, f: C.fg }), 'Arena') +
+        `<dl class="stats"><div><dt>Contributions</dt><dd>${count(total)} in the last year</dd></div>` +
+        `<div><dt>Level</dt><dd>${stats.level} ${esc(config.class)}</dd></div>` +
+        `<div><dt>XP</dt><dd>${stats.xp} / ${stats.xpNext}</dd></div></dl>` +
+        `<svg class="xp" viewBox="0 0 79 3" aria-hidden="true">` +
+        Array.from({ length: 20 }, (_, i) =>
+          `<rect x="${i * 4}" width="3" height="3" fill="${i < Math.floor((stats.xp / stats.xpNext) * 20) ? C.teal : C.line}"/>`,
+        ).join('') + '</svg>' +
+        `<p class="desc">${stats.xpNext - stats.xp} XP to level ${stats.level + 1}</p>`,
+    },
+  ];
+  const doors = rooms.map((r) => r.x + Math.floor(r.w / 2));
+  const map =
+    `<svg class="map" viewBox="0 0 ${33 * T} ${19 * T}" role="group" aria-label="Dungeon map" shape-rendering="crispEdges">` +
+    `<defs><pattern id="floor" width="${T}" height="${T}" patternUnits="userSpaceOnUse">` +
+    `<rect width="${T}" height="${T}" fill="${C.panel}"/><rect width="1" height="1" fill="${C.line}"/></pattern></defs>` +
+    `<g fill="url(#floor)"><rect x="${Math.min(...doors) * T}" y="${CORRIDOR * T}" width="${(Math.max(...doors) - Math.min(...doors) + 1) * T}" height="${T}"/>` +
+    rooms.map((r, i) => `<rect x="${doors[i] * T}" y="${(r.y < CORRIDOR ? r.y + ROOM_H : CORRIDOR + 1) * T}" width="${T}" height="${2 * T}"/>`).join('') +
+    '</g>' +
+    rooms.map((r) => {
+      const [x, y, w, h] = [r.x * T, r.y * T, r.w * T, ROOM_H * T];
+      const [rows, colors] = r.icon;
+      return `<g class="room" data-room="${r.id}" role="button" tabindex="0" aria-label="${esc(r.name)}"${r.id === 'hall' ? ' aria-current="location"' : ''}>` +
+        `<rect class="ring" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}"/>` +
+        `<rect class="wall" x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#floor)"${r.dashed ? ' stroke-dasharray="4 3"' : ''}/>` +
+        pixels(rows, x + (w - rows[0].length * 2) / 2, y + 12, 2, colors) +
+        `<text x="${x + w / 2}" y="${y + h - 11}" text-anchor="middle">${esc(r.label.toUpperCase())}</text></g>`;
+    }).join('') +
+    '</svg>';
+  const css =
+    `:root{${Object.entries(C).map(([k, v]) => `--${k}:${v}`).join(';')};color-scheme:dark}` +
+    `*{box-sizing:border-box}` +
+    `html{background:var(--bg);color:var(--fg);font:16px/1.6 ${FONT};scrollbar-color:var(--line) var(--bg);-webkit-text-size-adjust:100%}` +
+    `body{margin:0 auto;max-width:1120px;padding:clamp(20px,5vw,48px) clamp(16px,4vw,40px)}` +
+    `::selection{background:var(--amber);color:var(--bg)}` +
+    `a{color:var(--teal);text-underline-offset:3px}` +
+    `:focus-visible{outline:2px solid var(--amber);outline-offset:3px}` +
+    `header{margin-bottom:clamp(20px,4vw,32px)}` +
+    `h1{margin:0;font-size:clamp(1.6rem,5vw,2.6rem);line-height:1.15;letter-spacing:.08em;text-transform:uppercase;text-wrap:balance}` +
+    `.class{margin:10px 0 0;color:var(--amber);font-weight:700;letter-spacing:.2em;font-size:.85rem}` +
+    `.tagline,.hint,.desc,footer{color:var(--mute)}` +
+    `.tagline{margin:4px 0 0}` +
+    `.hint{margin:16px 0 0;font-size:.85rem}` +
+    `main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}` +
+    `@media (max-width:${STACK}px){main{grid-template-columns:minmax(0,1fr)}}` +
+    `@media (min-width:${STACK + 1}px){.map{position:sticky;top:20px}}` +
+    `.map{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}` +
+    `.room{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}` +
+    `.room .wall{stroke:var(--line);stroke-width:2}` +
+    `.room text{fill:var(--mute);font:700 10px ${FONT};letter-spacing:1px;pointer-events:none;user-select:none}` +
+    `.room .ring{fill:none;stroke:var(--amber);stroke-width:2;visibility:hidden}` +
+    `.room:hover .wall{stroke:var(--mute)}.room:hover text{fill:var(--fg)}` +
+    `.room[aria-current=location] .wall{stroke:var(--teal)}.room[aria-current=location] text{fill:var(--teal)}` +
+    `.room:focus-visible .ring{visibility:visible}` +
+    `.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:clamp(18px,3vw,26px);overflow-wrap:anywhere;scroll-margin-top:16px}` +
+    `.panel>:first-child{margin-top:0}.panel>:last-child{margin-bottom:0}` +
+    `.px{height:1em;width:auto;flex:none}` +
+    `h2{display:flex;gap:12px;align-items:center;margin:0 0 12px;font-size:1.25rem;line-height:1.3}` +
+    `h2 .px{height:1.2em}` +
+    `h3{margin:24px 0 10px;color:var(--amber);font-size:.8rem;letter-spacing:.2em;text-transform:uppercase}` +
+    `.panel p{margin:0 0 16px}` +
+    `ul{list-style:none;margin:0;padding:0}` +
+    `.meta{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin:0 0 20px;padding-top:16px;border-top:1px solid var(--line);color:var(--mute)}` +
+    `.meta li{display:flex;gap:8px;align-items:center}` +
+    `.lang{width:.6em;height:.6em;background:var(--teal)}` +
+    `.status{padding:2px 8px;border:1px solid var(--mute);border-radius:3px;font-size:.75rem;letter-spacing:.15em}` +
+    `.status.live{border-color:var(--teal);color:var(--teal)}` +
+    `.go{font-weight:700}` +
+    `.go .px{height:.7em;margin-left:8px}.nw{white-space:nowrap}` +
+    `.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}` +
+    `.items li{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:8px 12px;background:var(--bg);border:1px solid var(--edge);border-radius:4px}` +
+    `.items .px{grid-row:span 2;height:.9em}` +
+    `.items span:not(.rarity){font-weight:700}` +
+    `.rarity{color:var(--ink);font-size:.7rem;letter-spacing:.15em}` +
+    Object.entries(RARITY).map(([rarity, { ink, edge }]) => `[data-rarity=${rarity}]{--ink:${ink};--edge:${edge}}`).join('') +
+    `.links{display:grid;gap:8px}` +
+    `.links a{display:flex;gap:14px;align-items:center;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--fg);text-decoration:none}` +
+    `.links a:hover{border-color:var(--teal)}` +
+    `.links .px{height:1.3em}` +
+    `.links b{display:block;color:var(--amber);font-size:.75rem;letter-spacing:.15em;text-transform:uppercase}` +
+    `.stats{margin:0 0 16px}.stats div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}` +
+    `.stats dt{color:var(--mute);flex:none}.stats dd{margin:0;font-weight:700;text-align:end}` +
+    `.xp{display:block;width:100%;height:auto;margin:0 0 8px}` +
+    `footer{margin-top:clamp(28px,5vw,48px);font-size:.85rem}`;
+  const script =
+    `const panel=document.getElementById('panel');const rooms=[...document.querySelectorAll('.room')];` +
+    `const stacked=matchMedia('(max-width: ${STACK}px)');` +
+    `const open=(room)=>{for(const r of rooms){if(r===room)r.setAttribute('aria-current','location');else r.removeAttribute('aria-current')}` +
+    `panel.replaceChildren(document.getElementById('room-'+room.dataset.room).content.cloneNode(true));` +
+    `if(stacked.matches)panel.scrollIntoView()};` +
+    `for(const room of rooms){room.addEventListener('click',()=>open(room));` +
+    `room.addEventListener('keydown',(event)=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();open(room)})}`;
+  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+    `<title>${esc(config.name)} · Dungeon map</title>\n` +
+    `<meta name="description" content="${esc(`${config.name}, ${config.class}. ${config.tagline}.`)}">\n` +
+    `<meta name="theme-color" content="${C.bg}">\n<style>${css}</style>\n</head>\n<body>\n` +
+    `<header><h1>${esc(config.name)}</h1><p class="class">LV.${stats.level} ${esc(config.class.toUpperCase())}</p>` +
+    `<p class="tagline">${esc(config.tagline)}</p><p class="hint">Pick a room on the map to explore it.</p></header>\n` +
+    `<main>${map}\n<section id="panel" class="panel" aria-live="polite">${rooms.find((r) => r.id === 'hall')?.body}</section></main>\n` +
+    rooms.map((r) => `<template id="room-${r.id}">${r.body}</template>`).join('\n') + '\n' +
+    `<footer><p>${FOOTER} <a href="https://github.com/${LOGIN}">Back to github.com/${LOGIN}</a></p></footer>\n` +
+    `<script>${script}</script>\n</body>\n</html>\n`;
+}
+
 const tag = ({ file, svg, alt, width, href }: Image) => {
   const img = `<img src="assets/${file}?v=${hash(svg)}" width="${width}" alt="${esc(alt)}">`;
   return href ? `<a href="${esc(href)}">${img}</a>` : img;
@@ -308,7 +482,8 @@ export function render(data: Data, config: Config) {
   }
   const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== LOGIN);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
-  const quests = [0, 1, 2, 3].map((i) => questImage(picked[i], data.now, `quest-${i + 1}.svg`));
+  const slots = [0, 1, 2, 3].map((i) => picked[i] && questOf(picked[i], data.now));
+  const quests = slots.map((q, i) => questImage(q, `quest-${i + 1}.svg`));
   const rows: Image[][] = [
     [{
       file: 'header.svg',
@@ -333,7 +508,7 @@ export function render(data: Data, config: Config) {
     quests.slice(2),
     [{ file: 'about.svg', svg: about(config), alt: `About ${config.name}: ${config.about}`, width: '100%' }],
     config.connect.map((link) => {
-      const key = link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const key = linkKey(link);
       return { file: `connect-${key}.svg`, svg: connect(link, key, valueSize), alt: `${link.label}: ${link.value}`, width: '25%', href: link.url };
     }),
     [{ file: 'footer.svg', svg: footer(), alt: FOOTER, width: '100%' }],
@@ -342,5 +517,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
+    page: page(config, stats, slots, data.calendar.totalContributions),
   };
 }

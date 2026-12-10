@@ -4,12 +4,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { render } from './render.ts';
 
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const config = load('config.json');
 const data = load('fixture.json');
-const { svgs, readme } = render(data, config);
+const { svgs, readme, page } = render(data, config);
 
 const images = [...readme.matchAll(/<img src="assets\/([\w-]+\.svg)\?v=[0-9a-f]{8}" width="[\d%]+" alt="([^"]+)">/g)]
   .map(([, file, alt]) => ({ file, alt }));
@@ -261,10 +262,12 @@ const runMain = (args: string[], env: Record<string, string>, preload = '', setu
   return { dir, run };
 };
 
-test('node main.ts --fixture menulis semua SVG ke assets/ dan README.md dari fixture', () => {
+test('node main.ts --fixture menulis semua SVG ke assets/, README.md dan site/index.html dari fixture; site/ di-.gitignore', () => {
   const { dir, run } = runMain(['--fixture'], {});
   try {
     assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(join(dir, 'site', 'index.html'), 'utf8'), page);
+    assert.ok(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').split('\n').includes('site/'));
     assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), readme);
     assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
     for (const [file, svg] of Object.entries(svgs)) assert.equal(readFileSync(join(dir, 'assets', file), 'utf8'), svg, file);
@@ -385,4 +388,147 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
       rmSync(dir, { recursive: true, force: true });
     }
   }
+});
+
+const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+const roomsOf = (html: string) => [...html.matchAll(/<g [^>]*class="room"[^>]*>/g)].map(([tag]) => attrsOf(tag));
+const panelOf = (html: string, room: string) => html.match(new RegExp(`<template id="room-${room}">([\\s\\S]*?)</template>`))?.[1] ?? '';
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hall terbuka di panel aria-live saat dimuat', () => {
+  const rooms = roomsOf(page);
+  assert.deepEqual(rooms.map((room) => room['aria-label']), [
+    'Quest 1: HexaDash-Template',
+    'Quest 2: PortfolioWebsite-ReactVite',
+    'Quest 3: DTI-FrontEndDevelopment',
+    'Quest 4: DTI-Java-Git',
+    'Armory: inventory',
+    'Hall: about and connect',
+    'Arena: contributions',
+  ]);
+  for (const room of rooms) {
+    assert.equal(room.role, 'button', room['aria-label']);
+    assert.equal(room.tabindex, '0', room['aria-label']);
+    assert.ok(panelOf(page, room['data-room']), `panel ${room['data-room']}`);
+  }
+  assert.deepEqual(rooms.filter((room) => room['aria-current'] === 'location').map((room) => room['data-room']), ['hall']);
+  const [section, content] = page.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/) ?? [];
+  assert.equal(attrsOf(section)['aria-live'], 'polite');
+  assert.equal(content, panelOf(page, 'hall'));
+});
+
+test('panel quest memuat nama, deskripsi, bahasa, bintang, status dan link repo; slot kosong jadi Locked quest tanpa link', () => {
+  assert.match(textOf(panelOf(page, 'quest-1')), /HexaDash-Template.*No description.*TypeScript.*0 stars.*SELESAI/);
+  const out = render({ ...data, pinned: [repo('Starry', { stargazerCount: 1234 })], recent: [] }, config).page;
+  const starry = panelOf(out, 'quest-1');
+  assert.match(textOf(starry), /Starry.*Starry description.*TypeScript.*1,234 stars.*BERJALAN/);
+  assert.match(starry, /<a [^>]*href="https:\/\/github\.com\/Erlangga15\/Starry"[^>]*>Open Starry on <span class="nw">GitHub<svg [\s\S]*?<\/svg><\/span><\/a>/);
+  assert.match(starry, /<li [^>]*lang="id"[^>]*>BERJALAN<\/li>/);
+  assert.match(panelOf(page, 'quest-1'), /<li [^>]*lang="id"[^>]*>SELESAI<\/li>/);
+  const locked = panelOf(out, 'quest-2');
+  assert.match(textOf(locked), /Locked quest/);
+  assert.doesNotMatch(locked, /<a |BERJALAN|SELESAI/);
+  assert.equal(roomsOf(out)[1]['aria-label'], 'Quest 2: locked');
+});
+
+test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
+  const armory = textOf(panelOf(page, 'armory'));
+  assert.match(armory, /10 items/);
+  assert.ok(armory.includes(config.inventory.map((item: { name: string; rarity: string }) => `${item.name} ${item.rarity}`).join(' ')), armory);
+  const hall = panelOf(page, 'hall');
+  assert.ok(textOf(hall).includes(config.about));
+  assert.deepEqual([...hall.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href), config.connect.map((link: { url: string }) => link.url));
+  for (const { value } of config.connect) assert.ok(textOf(hall).includes(value), value);
+  const arena = textOf(panelOf(page, 'arena'));
+  assert.match(arena, /2,233/);
+  assert.match(arena, /Level 6\b/);
+  assert.match(arena, /XP 76 \/ 500/);
+});
+
+test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
+  const nasty = `Tom & <Jerry> "say" 'hi'`;
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+    ...config,
+    inventory: [{ name: nasty, rarity: 'RARE' }],
+    name: nasty,
+    class: nasty,
+    tagline: nasty,
+    about: nasty,
+    connect: config.connect.map((link: object) => ({ ...link, label: nasty, value: nasty })),
+  }).page;
+  const markup = out.replace(/<script>[\s\S]*?<\/script>/, '');
+  assert.doesNotMatch(markup, /<Jerry>|"say"|'hi'|&(?!#\d+;)/);
+  const safe = 'Tom &#38; &#60;Jerry&#62; &#34;say&#34; &#39;hi&#39;';
+  assert.ok(out.match(/<title>(.*?)<\/title>/)?.[1].includes(safe));
+  for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
+});
+
+const runPage = (html: string, width: number) => {
+  const panel = {
+    html: html.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/)?.[1],
+    scrolls: [] as unknown[][],
+    replaceChildren(node: string) { this.html = node; },
+    scrollIntoView(...args: unknown[]) { this.scrolls.push(args); },
+  };
+  const rooms = roomsOf(html).map((attrs) => {
+    const handlers: Record<string, (event?: object) => void> = {};
+    const current = new Map(attrs['aria-current'] ? [['aria-current', attrs['aria-current']]] : []);
+    return {
+      dataset: { room: attrs['data-room'] },
+      setAttribute: (key: string, value: string) => current.set(key, value),
+      removeAttribute: (key: string) => current.delete(key),
+      getAttribute: (key: string) => current.get(key) ?? null,
+      addEventListener: (type: string, handler: (event?: object) => void) => { handlers[type] = handler; },
+      fire: (type: string, event: object = {}) => handlers[type]?.(event),
+    };
+  });
+  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '', {
+    document: {
+      querySelectorAll: (selector: string) => (selector === '.room' ? rooms : []),
+      getElementById: (id: string) =>
+        id === 'panel' ? panel : { content: { cloneNode: (deep: boolean) => (deep ? panelOf(html, id.replace(/^room-/, '')) : '') } },
+    },
+    matchMedia: (query: string) => ({ matches: Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? -1) >= width }),
+  });
+  const room = (id: string) => rooms.find((r) => r.dataset.room === id)!;
+  const opened = () => rooms.filter((r) => r.getAttribute('aria-current') === 'location').map((r) => r.dataset.room);
+  return { panel, room, opened };
+};
+
+test('klik, Enter dan Space pada ruang mengganti isi panel aria-live dan menandai ruang itu; tombol lain tidak', () => {
+  const { panel, room, opened } = runPage(page, 1280);
+  for (const id of ['quest-1', 'quest-2', 'quest-3', 'quest-4', 'armory', 'arena', 'hall']) {
+    room(id).fire('click');
+    assert.equal(panel.html, panelOf(page, id), id);
+    assert.deepEqual(opened(), [id]);
+  }
+  for (const [key, id] of [['Enter', 'armory'], [' ', 'quest-3']]) {
+    let prevented = false;
+    room(id).fire('keydown', { key, preventDefault: () => { prevented = true; } });
+    assert.equal(panel.html, panelOf(page, id), JSON.stringify(key));
+    assert.deepEqual(opened(), [id]);
+    assert.ok(prevented, `${JSON.stringify(key)} tidak men-scroll halaman`);
+  }
+  for (const key of ['a', 'Tab', 'Escape']) room('arena').fire('keydown', { key, preventDefault: () => assert.fail(key) });
+  assert.equal(panel.html, panelOf(page, 'quest-3'));
+  assert.deepEqual(opened(), ['quest-3']);
+});
+
+test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; di 1280 px tidak men-scroll', () => {
+  const phone = runPage(page, 390);
+  phone.room('armory').fire('click');
+  phone.room('arena').fire('keydown', { key: 'Enter', preventDefault() {} });
+  assert.equal(phone.panel.scrolls.length, 2);
+  for (const args of phone.panel.scrolls) assert.ok(!args.some((arg) => (arg as { behavior?: string })?.behavior === 'smooth'), JSON.stringify(args));
+  assert.doesNotMatch(page, /scroll-behavior\s*:\s*smooth/);
+  const desktop = runPage(page, 1280);
+  desktop.room('armory').fire('click');
+  assert.deepEqual(desktop.panel.scrolls, []);
+});
+
+test('halaman hanya memakai warna palet Senja', () => {
+  const colors = page.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+  assert.ok(colors.length >= 7);
+  for (const color of colors) assert.ok(PALETTE.includes(color), color);
+  assert.doesNotMatch(page, /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/);
 });
