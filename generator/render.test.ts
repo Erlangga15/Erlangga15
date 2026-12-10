@@ -577,12 +577,19 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
   panel.html = panelOf(page, 'arena');
   assert.match(panel.html, /<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count\.<\/p>/);
   const readout = { textContent: '', matches: (selector: string) => selector === '.day' };
-  const cells = cellsOf(panel.html).map((attrs) => ({
-    tabIndex: Number(attrs.tabindex),
-    getAttribute(key: string): string | null { return key === 'tabindex' ? String(this.tabIndex) : attrs[key] ?? null; },
-    matches(selector: string) { return [...selector.matchAll(/\[([\w-]+)="?([^"\]]*)"?\]/g)].every(([, key, value]) => this.getAttribute(key) === value); },
-    focus() { panel.on.focusin({ target: this }); },
-  }));
+  type Cell = { tabIndex: number; parentNode: { firstElementChild?: Cell; lastElementChild?: Cell }; getAttribute(key: string): string | null; matches(selector: string): boolean; focus(): void };
+  const cells = [...panel.html.matchAll(/<g role="row">([\s\S]*?)<\/g>/g)].flatMap(([, row]) => {
+    const parentNode: Cell['parentNode'] = {};
+    const children = cellsOf(row).map((attrs): Cell => ({
+      tabIndex: Number(attrs.tabindex),
+      parentNode,
+      getAttribute(key) { return key === 'tabindex' ? String(this.tabIndex) : attrs[key] ?? null; },
+      matches(selector) { return [...selector.matchAll(/\[([\w-]+)="?([^"\]]*)"?\]/g)].every(([, key, value]) => this.getAttribute(key) === value); },
+      focus() { panel.on.focusin({ target: this }); },
+    }));
+    Object.assign(parentNode, { firstElementChild: children[0], lastElementChild: children.at(-1) });
+    return children;
+  });
   panel.nodes = [readout, ...cells];
   const on = (date: string) => cells.find((cell) => cell.getAttribute('aria-label')!.endsWith(` on ${date}`))!;
   const tabbable = () => cells.filter((cell) => cell.tabIndex === 0).map((cell) => cell.getAttribute('aria-label'));
@@ -613,6 +620,11 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
     on(date).focus();
     assert.ok(press(key), key);
     assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} tidak keluar dari kolom minggu ${date}`);
+  }
+  on('2026-06-10').focus();
+  for (const [key, date] of [['Home', '2025-12-10'], ['End', '2026-12-09']]) {
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} ke petak ${key === 'Home' ? 'pertama' : 'terakhir'} baris Rabu`);
   }
   assert.ok(!press('a'));
 });

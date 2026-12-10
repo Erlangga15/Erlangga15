@@ -145,13 +145,13 @@ function header(data: Stats, config: Config) {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const count = (n: number) => n.toLocaleString('en-US');
+const tile = (x: number, y: number, level: Level, attrs = '') => `<rect${attrs} x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
 
 function dungeon(calendar: Data['calendar']) {
   const h = 262;
   const x0 = 70;
   const y0 = 94;
   const step = 16;
-  const tile = (x: number, y: number, level: Level) => `<rect x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
   const right = x0 + calendar.weeks.length * step - 3;
   const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
     const month = new Date(first.date).getUTCMonth();
@@ -344,14 +344,14 @@ function calendarGrid({ totalContributions, weeks }: Data['calendar']) {
   const rows = [0, 1, 2, 3, 4, 5, 6].map((weekday) => '<g role="row">' + weeks.flatMap(({ contributionDays }, i) =>
     contributionDays.filter(({ date }) => new Date(date).getUTCDay() === weekday).map(({ date, contributionCount, contributionLevel }) => {
       const [x, y] = at(i);
-      return `<rect role="gridcell" tabindex="${date === last ? 0 : -1}" data-date="${esc(date)}" aria-label="${esc(`${contributions(contributionCount)} on ${date}`)}" ` +
-        `x="${x}" y="${y + weekday * 16}" width="13" height="13" rx="2" ${TILE[contributionLevel]}/>`;
+      return tile(x, y + weekday * 16, contributionLevel,
+        ` role="gridcell" tabindex="${date === last ? 0 : -1}" data-date="${esc(date)}" aria-label="${esc(`${contributions(contributionCount)} on ${date}`)}"`);
     })).join('') + '</g>');
   return `<p class="desc total"><b>${count(totalContributions)}</b> contributions in the last year</p>` +
     `<svg class="cal" viewBox="0 0 ${gut + per * 16 - 3} ${bands * band - 14}" role="grid" aria-label="Contributions per day in the last year" aria-live="off">` +
     `<g aria-hidden="true">${labels}</g>${rows.join('')}</svg>` +
     `<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count.</p><p class="key">Less<svg viewBox="0 0 77 13">` +
-    (Object.keys(TILE) as Level[]).map((level, i) => `<rect x="${i * 16}" width="13" height="13" rx="2" ${TILE[level]}/>`).join('') +
+    (Object.keys(TILE) as Level[]).map((level, i) => tile(i * 16, 0, level)).join('') +
     '</svg>More</p></div>';
 }
 
@@ -362,7 +362,9 @@ const GRID_JS =
   `panel.addEventListener('focusin',(event)=>{const cell=cellOf(event.target);if(!cell)return;` +
   `panel.querySelector('[role="gridcell"][tabindex="0"]').tabIndex=-1;cell.tabIndex=0;read(cell)});` +
   `const STEP={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1};` +
-  `panel.addEventListener('keydown',(event)=>{const cell=cellOf(event.target),step=STEP[event.key];if(!cell||!step)return;event.preventDefault();` +
+  `panel.addEventListener('keydown',(event)=>{const cell=cellOf(event.target),step=STEP[event.key];if(!cell)return;` +
+  `if(event.key==='Home'||event.key==='End'){event.preventDefault();cell.parentNode[event.key==='Home'?'firstElementChild':'lastElementChild'].focus();return}` +
+  `if(!step)return;event.preventDefault();` +
   `const day=new Date(cell.getAttribute('data-date'));if(Math.abs(step)===1&&day.getUTCDay()===(step>0?6:0))return;` +
   `day.setUTCDate(day.getUTCDate()+step);panel.querySelector('[data-date="'+day.toISOString().slice(0,10)+'"]')?.focus()})}`;
 
