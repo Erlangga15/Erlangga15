@@ -439,6 +439,30 @@ test('dungeon: tidak ada teks yang keluar panel atau saling tumpuk, juga dengan 
   assert.match(textOf(groupOf(big.svgs['dungeon.svg'], 'cards')), /^XP 9,999,999 contributions STREAK 369 days in a row \(best 369\) BEST DAY 99,999 on Dec 10 TODAY 99,999 contributions$/);
 });
 
+test('dungeon: pita langit, tombol dan 4 kartu di dalam panel; teks yang menyentuh kotak muat di dalamnya; petak tidak menimpa kotak', () => {
+  const busy = calendarWith(() => 99_999);
+  busy.calendar.totalContributions = 9_999_999;
+  for (const svg of [svgs['dungeon.svg'], render(busy, config).svgs['dungeon.svg']]) {
+    const [{ h, edge, texts }] = panelsOf(svg);
+    const boxOf = ([x, y, w, bh]: number[]) => ({ x0: x, x1: x + w, top: y, bottom: y + bh });
+    const boxes = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[34]" fill="#(?:0e1424|16203a)" stroke="#\w+"\/>/g)]
+      .map((m) => boxOf(m.slice(1).map(Number)));
+    assert.equal(boxes.length, 6, 'pita langit, tombol EXPLORE dan 4 kartu');
+    const hits = (a: ReturnType<typeof boxOf>, b: ReturnType<typeof boxOf>) => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
+    for (const box of boxes) {
+      assert.ok(box.x0 >= 4.5 + 8 && box.x1 <= edge - 8 && box.top >= 8 && box.bottom <= h - 8, `kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom} keluar panel`);
+      for (const t of texts.filter((t) => hits(t, box))) {
+        assert.ok(t.x0 >= box.x0 + 4 && t.x1 <= box.x1 - 4 && t.top >= box.top + 2 && t.bottom <= box.bottom - 2, `${t.text} terpotong tepi kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom}`);
+      }
+      const tiles = [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="13" height="13"/g)].map((m) => boxOf([Number(m[1]), Number(m[2]), 13, 13]));
+      assert.ok(!tiles.some((tile) => hits(tile, box)), `petak menimpa kotak ${box.x0},${box.top}`);
+    }
+    const cards = boxes.filter((box) => box.top > 300);
+    assert.equal(cards.length, 4);
+    cards.slice(1).forEach((card, i) => assert.ok(cards[i].x1 + 4 <= card.x0, `kartu ${i + 1} menimpa kartu berikutnya`));
+  }
+});
+
 test('alt dungeon di README memuat XP, streak (best), best day dan today', () => {
   assert.match(images[1].alt, /2,233 contributions in the last year\. XP 2,233 contributions, Streak 4 days in a row \(best 12\), Best day 30 on Aug 11, Today 0 contributions\. Opens/);
 });
