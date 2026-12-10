@@ -222,15 +222,17 @@ test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama
   const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
   days.forEach((day: { date: string; contributionLevel: string }, i: number) =>
     assert.equal(tiles[i], legend[LEVELS.indexOf(day.contributionLevel)], day.date));
-  assert.match(svg, />Less</);
+  assert.match(svg, />No commits</);
   assert.match(svg, />More</);
+  assert.match(svg, /<rect x="37" y="(\d+)" width="13" height="13" rx="2" fill="#f4a63a"\/><rect x="35" y="\d+" width="17" height="17" rx="3" fill="none" stroke="#f4a63a" stroke-width="2"\/><text [^>]*>Best day</, 'contoh best day = petak level tertinggi berbingkai amber');
+  assert.match(svg, />Hero = me walking my streak</);
   assert.match(svg, />2,233<\/tspan> contributions in the last year</);
 });
 
 test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
   const svg = svgs['dungeon.svg'];
   const right = Math.max(...[...svg.matchAll(/<rect x="(\d+)" y="\d+" width="13"/g)].map(([, x]) => Number(x) + 13));
-  const labels = [...svg.matchAll(/<text x="(\d+)" y="84" font-size="12"[^>]*>(\w+)</g)];
+  const labels = [...svg.matchAll(/<text x="(\d+)" y="\d+" font-size="12"[^>]*>(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)</g)];
   assert.ok(labels.length >= 10, `${labels.length} label`);
   for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
 });
@@ -291,16 +293,191 @@ test('inventory: tidak ada teks yang keluar panel atau saling tumpuk, juga denga
     const panels = panelsOf(svg);
     assert.equal(panels.length, 2);
     assert.ok(panels.flatMap((p) => p.texts).length >= 3 + 6 * 2 + 5 * 2);
-    for (const { h, edge, texts, shapes } of panels) {
-      for (const a of texts) {
-        assert.ok(a.x0 >= 4.5 + 16 && a.x1 <= edge - 16 && a.top >= 8 && a.bottom <= h - 8, `${a.text} keluar panel: x ${a.x0}..${a.x1} dari ${edge}, y ${a.top}..${a.bottom} dari ${h}`);
-        for (const b of [...texts, ...shapes]) {
-          if (b === a || b.bottom <= a.top || a.bottom <= b.top) continue;
-          assert.ok(a.x1 + 4 <= b.x0 || b.x1 + 4 <= a.x0, `${a.text} menumpuk ${b.text}`);
-        }
+    fits(panels);
+  }
+});
+
+const fits = (panels: ReturnType<typeof panelsOf>) => {
+  for (const { h, edge, texts, shapes } of panels) {
+    for (const a of texts) {
+      assert.ok(a.x0 >= 4.5 + 16 && a.x1 <= edge - 16 && a.top >= 8 && a.bottom <= h - 8, `${a.text} keluar panel: x ${a.x0}..${a.x1} dari ${edge}, y ${a.top}..${a.bottom} dari ${h}`);
+      for (const b of [...texts, ...shapes]) {
+        if (b === a || b.bottom <= a.top || a.bottom <= b.top) continue;
+        assert.ok(a.x1 + 4 <= b.x0 || b.x1 + 4 <= a.x0, `${a.text} menumpuk ${b.text}`);
       }
     }
   }
+};
+
+type Cell = { date: string; contributionCount: number; contributionLevel: string };
+const calendarWith = (counts: (day: Cell, i: number, all: Cell[]) => number) => {
+  const other = structuredClone(data);
+  const all: Cell[] = other.calendar.weeks.flatMap((week: { contributionDays: Cell[] }) => week.contributionDays);
+  all.forEach((day, i) => { day.contributionCount = counts(day, i, all); });
+  return other;
+};
+const groupOf = (svg: string, id: string) => {
+  const start = svg.indexOf(`<g id="${id}"`);
+  let depth = 0;
+  for (const m of start < 0 ? [] : svg.slice(start).matchAll(/<(\/?)g\b[^>]*?(\/?)>/g)) {
+    if (m[2]) continue;
+    depth += m[1] ? -1 : 1;
+    if (!depth) return svg.slice(start, start + m.index + m[0].length);
+  }
+  return '';
+};
+const tileAt = (svg: string, date: string) => {
+  const all = data.calendar.weeks.flatMap((week: { contributionDays: Cell[] }) => week.contributionDays);
+  const rects = [...(svg.match(/<g id="days"[^>]*>(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect x="(\d+)" y="(\d+)"/g)];
+  const [, x, y] = rects[all.findIndex((day: Cell) => day.date === date)];
+  return [Number(x), Number(y)];
+};
+const keyframesOf = (svg: string) => [...svg.matchAll(/@keyframes (\w+)\{((?:[^{}]*\{[^}]*\})+)\}/g)].map(([, name, body]) => ({ name, body }));
+
+test('dungeon varian A: pita langit berisi bintang berkelip, bintang jatuh tiap ±9 dtk, layang-layang ±40 dtk, bulan, kastil berobor dan tombol EXPLORE berkilap', () => {
+  const svg = svgs['dungeon.svg'];
+  const sky = groupOf(svg, 'sky');
+  assert.ok(sky, 'pita langit tidak ada');
+  const stars = [...groupOf(sky, 'stars').matchAll(/<g class="(t\d)">(.*?)<\/g>/g)];
+  assert.ok(stars.length >= 3, 'bintang tidak dibagi ke beberapa irama kelip');
+  assert.ok(stars.flatMap(([, , g]) => g.match(/<rect [^>]*width="2" height="2"/g) ?? []).length >= 30, 'kurang dari 30 bintang');
+  const css = svg.match(/<style>(.*?)<\/style>/)?.[1] ?? '';
+  for (const [, cls] of stars) assert.match(css, new RegExp(`\\.${cls}\\{animation:\\w+ [\\d.]+s`), cls);
+  assert.match(groupOf(sky, 'shooting'), /class="shoot"[^>]*opacity="0"/, 'bintang jatuh harus tak terlihat saat diam');
+  assert.match(css, /\.shoot\{animation:shoot 9s /);
+  const kite = groupOf(sky, 'kite');
+  assert.match(kite, /fill="#f4a63a"/);
+  assert.match(kite, /fill="#3ec9b4"/);
+  assert.match(css, /\.drift\{animation:drift 40s linear/);
+  assert.ok((groupOf(sky, 'moon').match(/fill="#f4a63a"/g)?.length ?? 0) >= 12, 'bulan sabit amber');
+  const castle = groupOf(sky, 'castle');
+  assert.match(castle, /<path [^>]*fill="#16203a"/);
+  assert.match(castle, /<g class="flame">/, 'obor memakai flame');
+  const button = groupOf(sky, 'explore');
+  assert.match(button, />EXPLORE THE DUNGEON</);
+  assert.match(button, /<rect [^>]*stroke="#3ec9b4"/);
+  assert.match(button, /<g clip-path="url\(#button\)"><path class="sheen"/);
+  assert.match(svg, /<clipPath id="button">/);
+  const [, period] = css.match(/\.sheen\{animation:sheen ([\d.]+)s ease-in-out infinite\}/) ?? [];
+  const [, rest] = keyframesOf(svg).find((f) => f.name === 'sheen')?.body.match(/^0%,(\d+)%\{transform:translate\(0,0\)\}100%\{/) ?? [];
+  assert.ok(Math.abs(Number(period) - 10) <= 0.5, `kilap muncul tiap ${period} dtk, bukan ±10 dtk`);
+  assert.ok(Math.abs(((100 - Number(rest)) / 100) * Number(period) - 2.4) <= 0.1, `sapuan kilap ${rest}% dari ${period} dtk, bukan ±2,4 dtk`);
+});
+
+test('dungeon: setiap animasi hanya opacity atau translate/scale 2D, tanpa SMIL, dan semuanya mati pada reduced motion', () => {
+  const svg = svgs['dungeon.svg'];
+  const frames = keyframesOf(svg);
+  assert.ok(frames.length >= 6, frames.map((f) => f.name).join());
+  for (const { name, body } of frames) {
+    for (const [, prop, value] of body.matchAll(/([\w-]+):([^;}]+)/g)) {
+      assert.ok(prop === 'opacity' || prop === 'transform', `${name}: ${prop}`);
+      if (prop === 'transform') assert.match(value, /^(?:(?:translate|scale)\(-?[\d.]+(?:px)?(?:,-?[\d.]+(?:px)?)?\)\s?)+$/, `${name}: ${value}`);
+    }
+  }
+  assert.doesNotMatch(svg, /<animate|<set |rotate|perspective|translate3d|scale3d|skew|matrix/i);
+  assert.ok(svg.includes('@media (prefers-reduced-motion: reduce){*{animation:none!important}}'));
+});
+
+test('dungeon: best day dibingkai amber yang berdenyut', () => {
+  const svg = svgs['dungeon.svg'];
+  const [x, y] = tileAt(svg, '2026-08-11');
+  assert.match(svg, new RegExp(`<rect class="pulse" x="${x - 2}" y="${y - 2}" width="17" height="17" rx="3" fill="none" stroke="#f4a63a" stroke-width="2"/>`));
+  assert.match(svg, /\.pulse\{animation:pulse [\d.]+s ease-in-out infinite\}/);
+});
+
+test('dungeon: hero 8×8 yang sama dengan halaman berjalan per tile ±500 ms menyusuri streak sampai hari ini; streak 0 berdiri di hari ini', () => {
+  const heroOf = (svg: string) => {
+    const sprite = svg.match(/<g class="stride">(.*?)<\/g>/)?.[1] ?? '';
+    const px = [...sprite.matchAll(/<rect x="(\d+)" y="(\d+)" width="2" height="2" fill="(#\w+)"\/>/g)].map(([, x, y, fill]) => [Number(x), Number(y), fill] as const);
+    const [left, top] = [Math.min(...px.map((p) => p[0])), Math.min(...px.map((p) => p[1]))];
+    return { left, top, shape: px.map(([x, y, fill]) => `${(x - left) / 2},${(y - top) / 2},${fill}`).sort() };
+  };
+  const pageHero = page.match(/<g id="hero"[^>]*>(.*?)<\/g>/)?.[1] ?? '';
+  const shape = [...pageHero.matchAll(/<rect x="(\d+)" y="(\d+)" width="1" height="1" fill="(#\w+)"\/>/g)].map(([, x, y, fill]) => `${x},${y},${fill}`).sort();
+  const onTile = (svg: string, date: string) => {
+    const hero = heroOf(svg);
+    const [x, y] = tileAt(svg, date);
+    assert.deepEqual(hero.shape, shape, 'sprite beda dengan hero halaman');
+    assert.ok(Math.abs(hero.left + 8 - (x + 6.5)) <= 1 && Math.abs(hero.top + 8 - (y + 6.5)) <= 1, `hero ${hero.left},${hero.top} tidak di petak ${date} ${x},${y}`);
+  };
+  const svg = svgs['dungeon.svg'];
+  onTile(svg, '2026-12-10');
+  const [, seconds] = svg.match(/\.stride\{animation:stride ([\d.]+)s steps\(1(?:,\s?end)?\) infinite\}/) ?? [];
+  const frames = [...(keyframesOf(svg).find((f) => f.name === 'stride')?.body ?? '').matchAll(/([\d.]+)%\{transform:translate\((-?\d+)px,(-?\d+)px\)\}/g)]
+    .map(([, at, dx, dy]) => [Number(at), Number(dx), Number(dy)]);
+  const [tx, ty] = tileAt(svg, '2026-12-10');
+  const walked = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((date) => tileAt(svg, date)).map(([x, y]) => [x - tx, y - ty]);
+  assert.deepEqual(frames.slice(0, walked.length).map(([, dx, dy]) => [dx, dy]), walked, 'jalur streak 4 hari + hari ini');
+  assert.deepEqual(frames.at(-1), [100, 0, 0], 'loop berakhir di hari ini');
+  for (let i = 1; i < walked.length; i++) {
+    assert.ok(Math.abs(((frames[i][0] - frames[i - 1][0]) / 100) * Number(seconds) - 0.5) < 0.01, `langkah ${i} tidak ±500 ms`);
+  }
+  const still = render(calendarWith((day, i, all) => (i >= all.length - 2 ? 0 : day.contributionCount)), config).svgs['dungeon.svg'];
+  onTile(still, '2026-12-10');
+  assert.ok(!keyframesOf(still).some((f) => f.name === 'stride'), 'streak 0 tidak boleh berjalan');
+});
+
+test('dungeon: 4 kartu XP, STREAK (best), BEST DAY dan TODAY di bawah grid dan legenda dengan angka dari fungsi stats', () => {
+  const svg = svgs['dungeon.svg'];
+  assert.equal(textOf(groupOf(svg, 'cards')),
+    'XP 2,233 contributions STREAK 4 days in a row (best 12) BEST DAY 30 on Aug 11 TODAY 0 contributions');
+  const cards = [...groupOf(svg, 'cards').matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="[\d.]+" rx="4"/g)].map((m) => m.slice(1).map(Number));
+  assert.equal(cards.length, 4);
+  const legendY = Number(svg.match(/<g id="legend"><rect x="\d+" y="(\d+)"/)?.[1]);
+  for (const [, y] of cards) assert.ok(y > legendY + 13, 'kartu harus di bawah legenda');
+  const one = render(calendarWith((day, i, all) => (i === all.length - 1 ? 1 : day.date === '2026-12-09' ? 0 : day.contributionCount)), config).svgs['dungeon.svg'];
+  assert.equal(textOf(groupOf(one, 'cards')).replace(/^XP [\d,]+ contributions /, ''),
+    'STREAK 1 day in a row (best 12) BEST DAY 30 on Aug 11 TODAY 1 contribution');
+});
+
+test('dungeon: tidak ada teks yang keluar panel atau saling tumpuk, juga dengan angka besar', () => {
+  const busy = calendarWith(() => 99_999);
+  busy.calendar.totalContributions = 9_999_999;
+  const big = render(busy, config);
+  for (const svg of [svgs['dungeon.svg'], big.svgs['dungeon.svg']]) {
+    const panels = panelsOf(svg);
+    assert.equal(panels.length, 1);
+    assert.ok(panels[0].texts.length >= 4 * 3 + 6);
+    fits(panels);
+  }
+  assert.match(textOf(groupOf(big.svgs['dungeon.svg'], 'cards')), /^XP 9,999,999 contributions STREAK 369 days in a row \(best 369\) BEST DAY 99,999 on Dec 10 TODAY 99,999 contributions$/);
+});
+
+test('dungeon: pita langit, tombol dan 4 kartu di dalam panel; teks yang menyentuh kotak muat di dalamnya; petak tidak menimpa kotak', () => {
+  const busy = calendarWith(() => 99_999);
+  busy.calendar.totalContributions = 9_999_999;
+  for (const svg of [svgs['dungeon.svg'], render(busy, config).svgs['dungeon.svg']]) {
+    const [{ h, edge, texts }] = panelsOf(svg);
+    const boxOf = ([x, y, w, bh]: number[]) => ({ x0: x, x1: x + w, top: y, bottom: y + bh });
+    const boxes = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[34]" fill="#(?:0e1424|16203a)" stroke="#\w+"\/>/g)]
+      .map((m) => boxOf(m.slice(1).map(Number)));
+    assert.equal(boxes.length, 6, 'pita langit, tombol EXPLORE dan 4 kartu');
+    const hits = (a: ReturnType<typeof boxOf>, b: ReturnType<typeof boxOf>) => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
+    for (const box of boxes) {
+      assert.ok(box.x0 >= 4.5 + 8 && box.x1 <= edge - 8 && box.top >= 8 && box.bottom <= h - 8, `kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom} keluar panel`);
+      for (const t of texts.filter((t) => hits(t, box))) {
+        assert.ok(t.x0 >= box.x0 + 4 && t.x1 <= box.x1 - 4 && t.top >= box.top + 2 && t.bottom <= box.bottom - 2, `${t.text} terpotong tepi kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom}`);
+      }
+      const tiles = [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="13" height="13"/g)].map((m) => boxOf([Number(m[1]), Number(m[2]), 13, 13]));
+      assert.ok(!tiles.some((tile) => hits(tile, box)), `petak menimpa kotak ${box.x0},${box.top}`);
+    }
+    const cards = boxes.filter((box) => box.top > 300);
+    assert.equal(cards.length, 4);
+    cards.slice(1).forEach((card, i) => assert.ok(cards[i].x1 + 4 <= card.x0, `kartu ${i + 1} menimpa kartu berikutnya`));
+  }
+});
+
+test('alt dungeon di README memuat XP, streak (best), best day dan today', () => {
+  assert.match(images[1].alt, /2,233 contributions in the last year\. XP 2,233 contributions, Streak 4 days in a row \(best 12\), Best day 30 on Aug 11, Today 0 contributions\. Opens/);
+});
+
+test('Arena menampilkan 4 kartu yang sama sebagai HTML di atas grid', () => {
+  const arena = panelOf(page, 'arena');
+  const cards = arena.match(/<dl class="cards">([\s\S]*?)<\/dl>/)?.[1] ?? '';
+  assert.equal(textOf(cards), 'XP 2,233 contributions Streak 4 days in a row (best 12) Best day 30 on Aug 11 Today 0 contributions');
+  assert.equal(cards.match(/<div><dt>[^<]+<\/dt><dd><b>[\d,]+<\/b> [^<]+<\/dd><\/div>/g)?.length, 4);
+  assert.ok(arena.indexOf('class="cards"') < arena.indexOf('role="grid"'), 'kartu harus di atas grid');
+  assert.match(page, /\.cards\{/);
 });
 
 test('nama repo private dari fixture tidak muncul di README, assets maupun halaman', () => {
@@ -600,13 +777,14 @@ test('panel Arena menggambar grid setahun: 7 baris hari × kolom minggu, satu pe
   assert.match(textOf(arena), /2,233 contributions in the last year/);
 });
 
-test('jumlah per hari tidak mengubah README.md maupun assets', () => {
+test('jumlah per hari hanya mengubah kartu ringkasan; warna petak dungeon dan SVG lain tetap', () => {
   const other = structuredClone(data);
   for (const week of other.calendar.weeks) for (const day of week.contributionDays) day.contributionCount += 1000;
   const out = render(other, config);
   assert.notEqual(out.page, page);
-  assert.equal(out.readme, readme);
-  assert.deepEqual(out.svgs, svgs);
+  assert.equal(groupOf(out.svgs['dungeon.svg'], 'days'), groupOf(svgs['dungeon.svg'], 'days'));
+  assert.notEqual(groupOf(out.svgs['dungeon.svg'], 'cards'), groupOf(svgs['dungeon.svg'], 'cards'));
+  for (const file of Object.keys(svgs).filter((f) => f !== 'dungeon.svg')) assert.equal(out.svgs[file], svgs[file], file);
 });
 
 test('petak dan legenda dungeon tetap <rect> 13×13 rx 2 tanpa atribut grid halaman', () => {
