@@ -609,6 +609,11 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
   assert.ok(press('ArrowLeft'));
   assert.ok(press('ArrowUp'));
   assert.equal(readout.textContent, '9 contributions on 2025-12-07');
+  for (const [date, key] of [['2026-01-03', 'ArrowDown'], ['2026-01-04', 'ArrowUp']]) {
+    on(date).focus();
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} tidak keluar dari kolom minggu ${date}`);
+  }
   assert.ok(!press('a'));
 });
 
