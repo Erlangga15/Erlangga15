@@ -1,8 +1,8 @@
-<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/header.svg?v=af068379" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 447 of 500 to level 7."></a></p>
+<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/header.svg?v=eae0920c" width="100%" alt="Erlangga Hendrika, level 7 Web Developer. Crafting web apps and the backends behind them. XP 6 of 500 to level 8. Start 2019, shift Web Developer. Active event: Merged a PR in Erlangga15/Erlangga15 · Dec 10."></a></p>
 
-<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=a364aa82" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,653 contributions in the last year. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
+<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=decbb408" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,712 contributions in the last year. XP 2,712 contributions, Streak 5 days in a row (best 39), Best day 148 on Dec 10, Today 148 contributions. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
 
-<p align="center"><img src="assets/inventory.svg?v=7fe67056" width="100%" alt="Inventory of 10 items: JavaScript (legendary), TypeScript (legendary), Node.js (legendary), React (rare), Vue (rare), Express (rare), PostgreSQL (rare), MongoDB (rare), MySQL (common), FastAPI (common)."></p>
+<p align="center"><img src="assets/inventory.svg?v=bd7a5e7a" width="100%" alt="Inventory. Languages by code size: TypeScript 59.6%, Python 14.5%, JavaScript 12.9%, HTML 5.5%, CSS 2.8%, Other 4.6%. Character stats: Level 7 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 345, Issues opened 32."></p>
 
 <p align="center"><a href="https://github.com/Erlangga15/HexaDash-Template"><img src="assets/quest-1.svg?v=a92c9114" width="50%" alt="Quest HexaDash-Template: SELESAI. No description. TypeScript, 0 stars."></a><a href="https://github.com/Erlangga15/PortfolioWebsite-ReactVite"><img src="assets/quest-2.svg?v=8eb2545e" width="50%" alt="Quest PortfolioWebsite-ReactVite: SELESAI. PortfolioWebsite-LandingPage. TypeScript, 0 stars."></a></p>
 
