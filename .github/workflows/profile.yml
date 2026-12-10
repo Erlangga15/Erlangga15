@@ -34,6 +34,7 @@ jobs:
       - run: node generator/main.ts
         env:
           PROFILE_TOKEN: ${{ secrets.PROFILE_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Commit changes
         run: |
           git add -A assets README.md

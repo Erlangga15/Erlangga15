@@ -7,9 +7,9 @@ const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta
 
 async function data() {
   if (process.argv.includes('--fixture')) return load('fixture.json');
-  const token = process.env.PROFILE_TOKEN || process.env.GITHUB_TOKEN;
-  if (!token) throw new Error('No GitHub token: set PROFILE_TOKEN or GITHUB_TOKEN (or pass --fixture to render offline).');
-  return fetchData(token, LOGIN);
+  const tokens = [...new Set([process.env.PROFILE_TOKEN, process.env.GITHUB_TOKEN].filter((t): t is string => !!t))];
+  if (!tokens.length) throw new Error('No GitHub token: set PROFILE_TOKEN or GITHUB_TOKEN (or pass --fixture to render offline).');
+  return fetchData(tokens, LOGIN);
 }
 
 let result;
