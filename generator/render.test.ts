@@ -33,7 +33,8 @@ test('README memuat header, dungeon, inventory, 4 quest, about, 4 connect dan fo
   ]);
   assert.deepEqual(Object.keys(svgs).sort(), images.map((i) => i.file).sort());
   const [header, dungeon, inventory, , , , , about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
-  assert.match(inventory, /^Inventory of 10 items: JavaScript \(legendary\), TypeScript \(legendary\), .*, FastAPI \(common\)\.$/);
+  assert.equal(inventory, 'Inventory. Languages by code size: TypeScript 65.8%, Python 15.2%, JavaScript 11.4%, HTML 4.3%, CSS 2.7%, Other 0.7%. ' +
+    'Character stats: Level 6 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 340, Issues opened 32.');
   assert.match(header, /Erlangga Hendrika, level 6 Web Developer/);
   assert.match(header, /XP 76 of 500/);
   assert.match(dungeon, /2,233 contributions in the last year/);
@@ -66,11 +67,24 @@ const wellFormed = (xml: string) => {
 };
 
 const PALETTE = ['#0e1424', '#16203a', '#2c3f66', '#e8edf7', '#8fa1c4', '#f4a63a', '#3ec9b4'];
+const LANG_COLORS: string[] = data.languages.map((l: { color: string }) => l.color.toLowerCase()).filter((c: string) => !PALETTE.includes(c));
+
+const withoutLanguageColors = (markup: string, element: (color: string) => RegExp) => {
+  assert.ok(LANG_COLORS.length >= 5);
+  for (const color of LANG_COLORS) {
+    assert.equal(markup.split(color).length - 1, 2, `${color} hanya boleh dipakai swatch dan bar bahasa`);
+    assert.equal(markup.match(element(color))?.length, 2, `${color} harus berada di swatch dan bar`);
+    markup = markup.replace(element(color), '');
+  }
+  return markup;
+};
+const PRIVATE = 'zz-private-vault-91c';
 
 test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pada reduced motion', () => {
-  for (const [file, svg] of Object.entries(svgs)) {
-    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*>[\s\S]*<\/svg>\n$/, file);
-    wellFormed(svg);
+  for (const [file, raw] of Object.entries(svgs)) {
+    assert.match(raw, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*>[\s\S]*<\/svg>\n$/, file);
+    wellFormed(raw);
+    const svg = file === 'inventory.svg' ? withoutLanguageColors(raw, (c) => new RegExp(`<rect [^>]*fill="${c}"/>`, 'g')) : raw;
     for (const color of svg.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) assert.ok(PALETTE.includes(color), `${file}: ${color}`);
     for (const [, value] of svg.matchAll(/(?:fill|stroke|stop-color)[=:]"?([^";}]+)/g)) {
       assert.match(value, /^(#[0-9a-f]{6}|none|url\(#\w+\))$/, `${file}: ${value}`);
@@ -144,9 +158,8 @@ test('kursor berkedip berhenti sebelum 5 detik', () => {
 
 test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
-  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [], languages: [{ name: nasty, color: 'red"/><script>', percent: 100 }] }, {
     ...config,
-    inventory: [{ name: nasty, rarity: 'RARE' }],
     name: nasty,
     class: nasty,
     tagline: nasty,
@@ -154,6 +167,7 @@ test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
     connect: config.connect.map((link: { value: string }) => ({ ...link, value: nasty })),
   });
   for (const svg of Object.values(out.svgs)) wellFormed(svg);
+  assert.match(out.svgs['inventory.svg'], /<rect [^>]*fill="#8fa1c4"\/>/, 'warna bahasa tidak valid jatuh ke mute');
 });
 
 test('nama file connect tetap aman saat label memuat / dan "', () => {
@@ -230,14 +244,68 @@ test('header dan peta dungeon di README mengarah ke halaman Pages, alt dan label
   assert.ok(!svgs['dungeon.svg'].includes('erlangga.web.id'));
 });
 
-test('inventory menggambar setiap item config beserta rarity-nya', () => {
+const STAT_ROWS = [['LEVEL', '6'], ['QUESTS', '5'], ['GOLD', '2'], ['PULL REQUESTS', '340'], ['ISSUES OPENED', '32']];
+
+const panelsOf = (svg: string) => {
+  const h = Number(svg.match(/viewBox="0 0 \d+ (\d+)"/)?.[1]);
+  return svg.split(/(?=<g transform="translate\(\d+\)">)/).map((part) => ({
+    h,
+    edge: Number(part.match(/<rect x="4\.5" y="0\.5" width="([\d.]+)"/)?.[1]) + 4.5,
+    texts: [...part.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"([^>]*)>(.*?)<\/text>/g)].map(([, x, y, size, attrs, inner]) => {
+      const spacing = (a: string) => Number(a.match(/letter-spacing="([\d.]+)"/)?.[1] ?? 0);
+      const width = [...`<tspan${attrs}>${inner.replace(/<\/tspan>/g, '')}`.matchAll(/<tspan([^>]*)>([^<]*)/g)]
+        .reduce((sum, [, a, s]) => sum + s.replace(/&#\d+;/g, '_').length * (Number(size) * 0.6 + spacing(a)), 0);
+      const x0 = Number(x) - (attrs.includes('text-anchor="end"') ? width : attrs.includes('text-anchor="middle"') ? width / 2 : 0);
+      return { text: inner, x0, x1: x0 + width, top: Number(y) - Number(size) * 0.8, bottom: Number(y) + Number(size) * 0.25 };
+    }),
+    shapes: [...part.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"(?: rx="\d+")? fill="#(?:0e1424|f4a63a)"\/>/g)]
+      .map(([tag, x, y, w, h]) => ({ text: tag, x0: Number(x), x1: Number(x) + Number(w), top: Number(y), bottom: Number(y) + Number(h) })),
+  }));
+};
+
+test('inventory: BACKPACK berisi baris bahasa dengan swatch, bar dan persen 1 desimal; CHARACTER STATS berisi 5 stat beramber; tanpa rarity', () => {
   const svg = svgs['inventory.svg'];
-  for (const { name, rarity } of config.inventory) {
-    assert.match(svg, new RegExp(`>${name.replace('.', '\\.')}</text>.*?>${rarity}</text>`), name);
+  assert.match(svg, />BACKPACK</);
+  assert.match(svg, />languages by code size</);
+  assert.match(svg, />CHARACTER STATS</);
+  assert.doesNotMatch(svg, /legendary|rare\b|common|rarity|items/i);
+  for (const { name, color, percent } of data.languages) {
+    assert.match(svg, new RegExp(`fill="${color.toLowerCase()}"/>[^]*?>${name}</text>[^]*?fill="${color.toLowerCase()}"/>[^]*?>${percent.toFixed(1)}%</text>`), name);
   }
-  assert.match(svg, />10</);
-  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'EPIC' }] }), /Go.*EPIC.*LEGENDARY, RARE, COMMON/);
-  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'toString' }] }), /Go.*toString.*LEGENDARY, RARE, COMMON/);
+  assert.equal(svg.match(/>\d+\.\d%</g)?.length, 6);
+  for (const [label, value] of STAT_ROWS) {
+    assert.match(svg, new RegExp(`>${label}(?:<tspan[^>]*>[^<]*</tspan>)?</text>(?:<rect [^>]*/>)*<text [^>]*fill="#f4a63a"[^>]*>${value}</text>`), label);
+  }
+  assert.match(svg, />LEVEL<tspan[^>]*> · Web Developer<\/tspan>/);
+});
+
+test('inventory: tidak ada teks yang keluar panel atau saling tumpuk, juga dengan nama bahasa, class dan angka panjang', () => {
+  const long = render({
+    ...data,
+    languages: ['Common Workflow Language', 'Visual Basic .NET', 'Jupyter Notebook', 'Objective-C++', 'Rich Text Format', 'Other']
+      .map((name, i) => ({ name, color: '#3178c6', percent: i ? 0.1 : 100 })),
+    stats: { publicRepos: 1234567, stars: 1234567, pullRequests: 1234567, issues: 1234567 },
+    allTime: 999_999_999,
+  }, { ...config, class: 'Principal Distributed Systems Engineer' });
+  for (const svg of [svgs['inventory.svg'], long.svgs['inventory.svg']]) {
+    const panels = panelsOf(svg);
+    assert.equal(panels.length, 2);
+    assert.ok(panels.flatMap((p) => p.texts).length >= 3 + 6 * 2 + 5 * 2);
+    for (const { h, edge, texts, shapes } of panels) {
+      for (const a of texts) {
+        assert.ok(a.x0 >= 4.5 + 16 && a.x1 <= edge - 16 && a.top >= 8 && a.bottom <= h - 8, `${a.text} keluar panel: x ${a.x0}..${a.x1} dari ${edge}, y ${a.top}..${a.bottom} dari ${h}`);
+        for (const b of [...texts, ...shapes]) {
+          if (b === a || b.bottom <= a.top || a.bottom <= b.top) continue;
+          assert.ok(a.x1 + 4 <= b.x0 || b.x1 + 4 <= a.x0, `${a.text} menumpuk ${b.text}`);
+        }
+      }
+    }
+  }
+});
+
+test('nama repo private dari fixture tidak muncul di README, assets maupun halaman', () => {
+  assert.ok(JSON.stringify(data.api).includes(PRIVATE), 'fixture tidak memuat repo private');
+  for (const out of [readme, page, ...Object.values(svgs)]) assert.ok(!out.includes(PRIVATE));
 });
 
 const repo = (name: string, extra: object = {}) => ({
@@ -476,7 +544,7 @@ test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hal
     'Quest 2: PortfolioWebsite-ReactVite',
     'Quest 3: DTI-FrontEndDevelopment',
     'Quest 4: DTI-Java-Git',
-    'Armory: inventory',
+    'Armory: languages and stats',
     'Hall: about and connect',
     'Arena: contributions',
   ]);
@@ -553,10 +621,17 @@ test('query GraphQL meminta contributionCount per hari', () => {
   assert.match(run.stderr, /contributionDays \{ date contributionCount contributionLevel \}/);
 });
 
-test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
-  const armory = textOf(panelOf(page, 'armory'));
-  assert.match(armory, /10 items/);
-  assert.ok(armory.includes(config.inventory.map((item: { name: string; rarity: string }) => `${item.name} ${item.rarity}`).join(' ')), armory);
+test('panel Armory memuat bahasa dan stat yang sama dengan README sebagai teks; swatch dan bar aria-hidden; config tanpa inventory', () => {
+  const armory = panelOf(page, 'armory');
+  assert.equal(textOf(armory), 'Armory Backpack Languages by code size TypeScript 65.8% Python 15.2% JavaScript 11.4% HTML 4.3% CSS 2.7% Other 0.7% ' +
+    'Character stats Level · Web Developer 6 Quests · public repos 5 Gold · stars earned 2 Pull requests 340 Issues opened 32');
+  assert.equal(armory.match(/<span class="sw" aria-hidden="true"/g)?.length, 6);
+  assert.equal(armory.match(/<span class="bar" aria-hidden="true"><span style="width:[\d.]+%;background:#[0-9a-f]{6}"><\/span><\/span>/g)?.length, 6);
+  assert.doesNotMatch(armory, /rarity|items/i);
+  assert.ok(!Object.hasOwn(config, 'inventory'), 'config.json masih punya inventory');
+});
+
+test('panel Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
   const hall = panelOf(page, 'hall');
   assert.ok(textOf(hall).includes(config.about));
   assert.deepEqual([...hall.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href), config.connect.map((link: { url: string }) => link.url));
@@ -569,9 +644,8 @@ test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat b
 
 test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
-  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [], languages: [{ name: nasty, color: '#fff;x:url(y)', percent: 100 }] }, {
     ...config,
-    inventory: [{ name: nasty, rarity: 'RARE' }],
     name: nasty,
     class: nasty,
     tagline: nasty,
@@ -583,6 +657,7 @@ test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   const safe = 'Tom &#38; &#60;Jerry&#62; &#34;say&#34; &#39;hi&#39;';
   assert.ok(out.match(/<title>(.*?)<\/title>/)?.[1].includes(safe));
   for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
+  assert.ok(!out.includes('url(y)'), 'warna bahasa tidak valid masuk ke style');
 });
 
 const runPage = (html: string, width: number, reduce = false) => {
@@ -808,8 +883,9 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
   assert.ok(!press('a'));
 });
 
-test('halaman hanya memakai warna palet Senja', () => {
-  const colors = page.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+test('halaman hanya memakai warna palet Senja, kecuali swatch dan bar bahasa', () => {
+  const colors = withoutLanguageColors(page, (c) => new RegExp(`<span (?:class="sw" aria-hidden="true"|class="bar" aria-hidden="true"><span) style="(?:width:[\\d.]+%;)?background:${c}"`, 'g'))
+    .match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
   assert.ok(colors.length >= 7);
   for (const color of colors) assert.ok(PALETTE.includes(color), color);
   assert.doesNotMatch(page, /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/);

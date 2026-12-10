@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Language } from './stats.ts';
 
 type Link = { label: string; value: string; url: string };
-type Item = { name: string; rarity: string };
-type Config = { name: string; class: string; tagline: string; about: string; inventory: Item[]; connect: Link[] };
+type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
 type Level = 'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE';
 type Repo = {
   name: string;
@@ -48,17 +47,11 @@ const SCONCE = ['mmmmmm', '.mmmm.', '..ll..', '..ll..', '..ll..', '.llll.', 'mmm
 const SCROLL = ['#######.', '#.....##', '.#....#.', '.#.##.#.', '.#....#.', '.#.##.#.', '##....#.', '.#######'];
 const ARROW = ['..###', '...##', '..#.#', '.#...', '#....'];
 const GEM = ['.#.', '###', '.#.'];
-const JEWEL = ['..#..', '.###.', '#####', '.###.', '..#..'];
 const CHEST = ['.######.', '#......#', '########', '#..##..#', '#..##..#', '#......#', '########'];
 const MARK = ['##', '##', '##', '##', '..', '##'];
 const STAR = ['..#..', '..#..', '#####', '.###.', '.#.#.'];
 const LOCK = ['..###..', '.#...#.', '.#...#.', '#######', '###.###', '###.###', '#######'];
 const HERO = ['..aaaa..', '.aaaaaa.', '.a.aa.a.', '..aaaa..', '.tttttt.', 't.tttt.t', '..tttt..', '..a..a..'];
-const RARITY: Record<string, { ink: string; edge: string }> = {
-  LEGENDARY: { ink: C.amber, edge: C.amber },
-  RARE: { ink: C.teal, edge: C.teal },
-  COMMON: { ink: C.mute, edge: C.line },
-};
 const ICONS: Record<string, string[]> = {
   email: ['########', '##....##', '#.#..#.#', '#..##..#', '#......#', '#......#', '########'],
   linkedin: ['########', '#.######', '########', '#.#....#', '#.#.##.#', '#.#.##.#', '#.#.##.#', '########'],
@@ -215,29 +208,52 @@ function dungeon(calendar: Data['calendar']) {
   );
 }
 
-function inventory(items: Item[]) {
-  const cols = 5;
-  const slotW = 168;
-  const slotH = 64;
-  const gap = 12;
-  const y0 = 74;
-  const h = y0 + Math.ceil(items.length / cols) * (slotH + gap) - gap + 30;
-  const slots = items.map(({ name, rarity }, i) => {
-    const { ink, edge } = RARITY[rarity];
-    const x = 36 + (i % cols) * (slotW + gap);
-    const y = y0 + Math.floor(i / cols) * (slotH + gap);
-    return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${slotW - 1}" height="${slotH - 1}" rx="4" fill="${C.bg}" stroke="${edge}"/>` +
-      pixels(JEWEL, x + 16, y + 25, 3, { '#': ink }) +
-      text(x + 44, y + 28, 15, C.fg, clip(name, 12), ' font-weight="700"') +
-      text(x + 44, y + 47, 11, ink, rarity, ' letter-spacing="2"');
+type Stat = { label: string; note?: string; value: number; star?: boolean };
+
+const characterStats = (data: Data, stats: Stats, config: Config): Stat[] => [
+  { label: 'Level', note: config.class, value: stats.level },
+  { label: 'Quests', note: 'public repos', value: data.stats.publicRepos },
+  { label: 'Gold', note: 'stars earned', value: data.stats.stars, star: true },
+  { label: 'Pull requests', value: data.stats.pullRequests },
+  { label: 'Issues opened', value: data.stats.issues },
+];
+
+const swatch = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : C.mute);
+const percent = (n: number) => `${n.toFixed(1)}%`;
+
+function inventory(languages: Language[], rows: Stat[]) {
+  const h = 266;
+  const [left, right, gap] = [554, 399, 7];
+  const bar = { x: 204, w: 252 };
+  const backpack = languages.map(({ name, color, percent: p }, i) => {
+    const y = 86 + i * 30;
+    return `<rect x="36" y="${y - 10}" width="10" height="10" fill="${swatch(color)}"/>` +
+      text(56, y, 14, C.fg, clip(name, 16)) +
+      `<rect x="${bar.x}" y="${y - 9}" width="${bar.w}" height="8" rx="2" fill="${C.bg}"/>` +
+      `<rect x="${bar.x}" y="${y - 9}" width="${Math.max(2, Math.round(bar.w * p) / 100)}" height="8" rx="2" fill="${swatch(color)}"/>` +
+      text(left - 36, y, 14, C.fg, percent(p), ' text-anchor="end" font-weight="700"');
+  }).join('');
+  const end = right - 36;
+  const sheet = rows.map(({ label, note, value, star }, i) => {
+    const y = 86 + i * 37;
+    const shown = count(value);
+    return `<text x="36" y="${y}" font-size="13" fill="${C.mute}" letter-spacing="2">${esc(label.toUpperCase())}` +
+      `${note ? `<tspan letter-spacing="0"> · ${esc(clip(note, 16))}</tspan>` : ''}</text>` +
+      (star ? pixels(STAR, end - shown.length * 9 - 16, y - 10, 2, { '#': C.amber }) : '') +
+      text(end, y, 15, C.amber, shown, ' text-anchor="end" font-weight="700"') +
+      (i < rows.length - 1 ? `<path d="M36 ${y + 14.5}H${end}" stroke="${C.line}"/>` : '');
   }).join('');
   return svg(W, h,
-    panel(W, h) +
+    panel(left, h) +
     pixels(CHEST, 36, 26, 3, { '#': C.teal }) +
-    text(70, 46, 15, C.amber, 'INVENTORY', ' font-weight="700" letter-spacing="3"') +
-    `<text x="${W - 36}" y="46" font-size="15" fill="${C.mute}" text-anchor="end">` +
-    `<tspan fill="${C.fg}" font-weight="700">${items.length}</tspan> items</text>` +
-    slots,
+    text(70, 46, 15, C.amber, 'BACKPACK', ' font-weight="700" letter-spacing="3"') +
+    text(left - 36, 46, 13, C.mute, 'languages by code size', ' text-anchor="end"') +
+    backpack +
+    `<g transform="translate(${left + gap})">` +
+    panel(right, h) +
+    pixels(HERO, 36, 22, 3, { a: C.amber, t: C.teal }) +
+    text(70, 46, 15, C.amber, 'CHARACTER STATS', ' font-weight="700" letter-spacing="3"') +
+    sheet + '</g>',
   );
 }
 
@@ -413,7 +429,19 @@ const GRID_JS =
   `const day=new Date(cell.getAttribute('data-date'));if(Math.abs(step)===1&&day.getUTCDay()===(step>0?6:0))return;` +
   `day.setUTCDate(day.getUTCDate()+step);panel.querySelector('[data-date="'+day.toISOString().slice(0,10)+'"]')?.focus()})}`;
 
-function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { calendar, createdAt, event }: Data) {
+const armory = (languages: Language[], rows: Stat[]) =>
+  heading(px(CHEST, { '#': C.teal }), 'Armory') +
+  `<h3>Backpack</h3><p class="desc">Languages by code size</p><ul class="langs">` +
+  languages.map(({ name, color, percent: p }) =>
+    `<li><span class="sw" aria-hidden="true" style="background:${swatch(color)}"></span><span>${esc(name)}</span><b>${percent(p)}</b>` +
+    `<span class="bar" aria-hidden="true"><span style="width:${p}%;background:${swatch(color)}"></span></span></li>`,
+  ).join('') + '</ul>' +
+  `<h3>Character stats</h3><dl class="stats gold">` +
+  rows.map(({ label, note, value, star }) =>
+    `<div><dt>${esc(label)}${note ? ` · ${esc(note)}` : ''}</dt><dd>${star ? px(STAR, { '#': C.amber }) : ''}${count(value)}</dd></div>`,
+  ).join('') + '</dl>';
+
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { calendar, createdAt, event }: Data, armoryBody: string) {
   const rooms: Room[] = [
     ...quests.map((q, i) => ({
       id: `quest-${i + 1}`,
@@ -427,13 +455,9 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { cal
       dashed: !q,
     })),
     {
-      id: 'armory', label: 'Armory', name: 'Armory: inventory', x: 1, y: 12, w: 9,
+      id: 'armory', label: 'Armory', name: 'Armory: languages and stats', x: 1, y: 12, w: 9,
       icon: [CHEST, { '#': C.teal }],
-      body: heading(px(CHEST, { '#': C.teal }), 'Armory') +
-        `<p class="desc">${config.inventory.length} items</p><ul class="items">` +
-        config.inventory.map(({ name, rarity }) =>
-          `<li data-rarity="${esc(rarity)}">${px(JEWEL, { '#': RARITY[rarity].ink })}<span>${esc(name)}</span><span class="rarity">${esc(rarity)}</span></li>`,
-        ).join('') + '</ul>',
+      body: armoryBody,
     },
     {
       id: 'hall', label: 'Hall', name: 'Hall: about and connect', x: 12, y: 12, w: 9,
@@ -526,12 +550,11 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { cal
     `.status.live{border-color:var(--teal);color:var(--teal)}` +
     `.go{font-weight:700}` +
     `.go .px{height:.7em;margin-left:8px}.nw{white-space:nowrap}` +
-    `.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}` +
-    `.items li{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:8px 12px;background:var(--bg);border:1px solid var(--edge);border-radius:4px}` +
-    `.items .px{grid-row:span 2;height:.9em}` +
-    `.items span:not(.rarity){font-weight:700}` +
-    `.rarity{color:var(--ink);font-size:.7rem;letter-spacing:.15em}` +
-    Object.entries(RARITY).map(([rarity, { ink, edge }]) => `[data-rarity=${rarity}]{--ink:${ink};--edge:${edge}}`).join('') +
+    `.langs{display:grid;gap:14px;margin:0 0 8px}` +
+    `.langs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;align-items:center}` +
+    `.sw{width:.7em;height:.7em;border-radius:2px}` +
+    `.bar{grid-column:1/-1;height:6px;margin-top:6px;background:var(--bg);border-radius:2px;overflow:hidden}.bar span{display:block;height:100%;min-width:2px}` +
+    `.stats.gold dt{flex:0 1 auto}.gold dd{flex:none;color:var(--amber)}.gold .px{height:.8em;margin-right:8px}` +
     `.links{display:grid;gap:8px}` +
     `.links a{display:flex;gap:14px;align-items:center;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--fg);text-decoration:none}` +
     `.links a:hover{border-color:var(--teal)}` +
@@ -586,9 +609,7 @@ export function render(data: Data, config: Config) {
   const longest = Math.max(...config.connect.map((link) => link.value.length));
   const valueSize = Math.min(14, Math.floor((204 / (longest * ADVANCE)) * 10) / 10);
   const stats = { level: Math.floor(data.allTime / XP_PER_LEVEL) + 1, xp: data.allTime % XP_PER_LEVEL, xpNext: XP_PER_LEVEL };
-  for (const { name, rarity } of config.inventory) {
-    if (!Object.hasOwn(RARITY, rarity)) throw new Error(`config.json: inventory item ${name} has rarity ${rarity}; use one of ${Object.keys(RARITY).join(', ')}.`);
-  }
+  const sheet = characterStats(data, stats, config);
   const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== LOGIN);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
   const slots = [0, 1, 2, 3].map((i) => picked[i] && questOf(picked[i], data.now));
@@ -611,8 +632,9 @@ export function render(data: Data, config: Config) {
     }],
     [{
       file: 'inventory.svg',
-      svg: inventory(config.inventory),
-      alt: `Inventory of ${config.inventory.length} items: ${config.inventory.map((item) => `${item.name} (${item.rarity.toLowerCase()})`).join(', ')}.`,
+      svg: inventory(data.languages, sheet),
+      alt: `Inventory. Languages by code size: ${data.languages.map((l) => `${l.name} ${percent(l.percent)}`).join(', ')}. ` +
+        `Character stats: ${sheet.map(({ label, note, value }) => `${label} ${count(value)}${note ? ` (${note})` : ''}`).join(', ')}.`,
       width: '100%',
     }],
     quests.slice(0, 2),
@@ -628,6 +650,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
-    page: page(config, stats, slots, data),
+    page: page(config, stats, slots, data, armory(data.languages, sheet)),
   };
 }
