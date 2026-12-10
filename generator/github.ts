@@ -18,9 +18,9 @@ const QUERY = `query($login: String!) {
   }
 }`;
 
-const OWN_REPOS = (owner: string, privacy: string) => `query($login: String!, $cursor: String) {
-  ${owner} {
-    repositories(ownerAffiliations: OWNER, isFork: false, first: 100, after: $cursor${privacy}) {
+const OWN_REPOS = (viewer: boolean) => `query(${viewer ? '' : '$login: String!, '}$cursor: String) {
+  ${viewer ? 'viewer' : 'user(login: $login)'} {
+    repositories(ownerAffiliations: OWNER, isFork: false, first: 100, after: $cursor${viewer ? '' : ', privacy: PUBLIC'}) {
       pageInfo { hasNextPage endCursor }
       nodes { isPrivate isFork stargazerCount languages(first: 20) { edges { size node { name color } } } }
     }
@@ -45,11 +45,11 @@ const graphql = (token: string, query: string, variables: Record<string, unknown
 
 async function ownRepos(token: string, login: string) {
   const { data: who } = await graphql(token, 'query { viewer { login } }', {});
-  const owner = who?.viewer?.login === login ? 'viewer' : 'user(login: $login)';
-  const query = OWN_REPOS(owner, owner === 'viewer' ? '' : ', privacy: PUBLIC');
+  const viewer = who?.viewer?.login === login;
+  const query = OWN_REPOS(viewer);
   const repos: OwnRepo[] = [];
   for (let cursor = null; ;) {
-    const { data, errors } = await graphql(token, query, { login, cursor });
+    const { data, errors } = await graphql(token, query, viewer ? { cursor } : { login, cursor });
     const page = (data?.viewer ?? data?.user)?.repositories;
     if (errors?.length || !page) throw new Error(`GitHub API error: ${errors?.map((e: { message: string }) => e.message).join('; ') || 'repositories missing'}`);
     repos.push(...page.nodes);

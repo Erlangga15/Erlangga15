@@ -39,11 +39,12 @@ export function languages(repos: RepoLanguages[]): Language[] {
 
 const VERBS: Record<string, (p: GitHubEvent['payload']) => string> = {
   PushEvent: () => 'Pushed to',
-  PullRequestEvent: (p) => (p.action === 'closed' && p.pull_request?.merged ? 'Merged a PR in' : `${p.action === 'opened' ? 'Opened' : p.action === 'closed' ? 'Closed' : 'Updated'} a PR in`),
+  PullRequestEvent: (p) => (p.action === 'merged' || (p.action === 'closed' && p.pull_request?.merged) ? 'Merged a PR in' : `${p.action === 'opened' ? 'Opened' : p.action === 'closed' ? 'Closed' : 'Updated'} a PR in`),
   PullRequestReviewEvent: () => 'Reviewed a PR in',
   IssuesEvent: (p) => `${p.action === 'opened' ? 'Opened' : p.action === 'closed' ? 'Closed' : 'Updated'} an issue in`,
   IssueCommentEvent: () => 'Commented in',
   CreateEvent: (p) => (p.ref_type === 'repository' ? 'Created' : `Created a ${p.ref_type ?? 'ref'} in`),
+  DeleteEvent: (p) => `Deleted a ${p.ref_type ?? 'ref'} in`,
   ReleaseEvent: () => 'Released in',
   WatchEvent: () => 'Starred',
   ForkEvent: () => 'Forked',
