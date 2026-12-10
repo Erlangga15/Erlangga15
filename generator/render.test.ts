@@ -573,11 +573,11 @@ test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; 
 });
 
 test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tanggalnya; hanya satu petak di urutan Tab', () => {
-  const { panel, room } = runPage(page, 1280);
-  room('arena').fire('click');
-  assert.match(panel.html ?? '', /<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count\.<\/p>/);
+  const { panel } = runPage(page, 1280);
+  panel.html = panelOf(page, 'arena');
+  assert.match(panel.html, /<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count\.<\/p>/);
   const readout = { textContent: '', matches: (selector: string) => selector === '.day' };
-  const cells = cellsOf(panel.html ?? '').map((attrs) => ({
+  const cells = cellsOf(panel.html).map((attrs) => ({
     tabIndex: Number(attrs.tabindex),
     getAttribute(key: string): string | null { return key === 'tabindex' ? String(this.tabIndex) : attrs[key] ?? null; },
     matches(selector: string) { return [...selector.matchAll(/\[([\w-]+)="?([^"\]]*)"?\]/g)].every(([, key, value]) => this.getAttribute(key) === value); },
