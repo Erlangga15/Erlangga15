@@ -6,7 +6,7 @@ const years = Array.from({ length: new Date().getUTCFullYear() - 2007 }, (_, i) 
 const QUERY = `query($login: String!) {
   user(login: $login) {
     contributionsCollection {
-      contributionCalendar { totalContributions weeks { contributionDays { date contributionLevel } } }
+      contributionCalendar { totalContributions weeks { contributionDays { date contributionCount contributionLevel } } }
     }
     ${years.map((y) => `y${y}: contributionsCollection(from: "${y}-01-01T00:00:00Z", to: "${y}-12-31T23:59:59Z") { contributionCalendar { totalContributions } }`).join('\n    ')}
     pinnedItems(first: 6, types: REPOSITORY) { nodes { ... on Repository { ${REPO} isPrivate } } }
