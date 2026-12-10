@@ -710,6 +710,19 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
   }
 });
 
+test('workflow meneruskan GITHUB_TOKEN ke generator, dan main.ts mencoba ulang dengan GITHUB_TOKEN saat PROFILE_TOKEN ditolak 401', () => {
+  assert.match(workflow, /- run: node generator\/main\.ts\n\s+env:\n(?:\s+\w+: .*\n)*?\s+GITHUB_TOKEN: \$\{\{ github\.token \}\}\n/);
+  const preload = `globalThis.fetch=async(url,init)=>{const t=init.headers.authorization;console.error('token='+t);return new Response('nope',{status:t==='bearer bad'?401:503})}`;
+  const { dir, run } = runMain([], { PROFILE_TOKEN: 'bad', GITHUB_TOKEN: 'good' }, preload);
+  try {
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /token=bearer bad\n[\s\S]*PROFILE_TOKEN rejected \(HTTP 401\); retrying with GITHUB_TOKEN\.\n[\s\S]*token=bearer good\n[\s\S]*HTTP 503/);
+    assert.ok(!existsSync(join(dir, 'README.md')), 'README ditulis');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
 const roomsOf = (html: string) => [...html.matchAll(/<g [^>]*class="room"[^>]*>/g)].map(([tag]) => attrsOf(tag));
 const panelOf = (html: string, room: string) => html.match(new RegExp(`<template id="room-${room}">([\\s\\S]*?)</template>`))?.[1] ?? '';
