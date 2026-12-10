@@ -300,6 +300,11 @@ test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator
   assert.equal(workflow.match(/permissions:/g)?.length, 1);
 });
 
+test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak saat push', () => {
+  assert.match(workflow, /- uses: actions\/checkout@v5\n {8}with:\n {10}ref: \$\{\{ github\.ref_name \}\}$/m);
+  assert.match(workflow, /^concurrency: profile$/m);
+});
+
 test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat assets/ berubah', () => {
   const block = workflow.match(/- name: Commit changes\n( +)run: \|\n((?:\1  .*\n?)+)/);
   assert.ok(block, 'langkah Commit changes tidak ditemukan');
