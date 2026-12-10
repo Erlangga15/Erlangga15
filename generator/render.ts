@@ -103,9 +103,11 @@ const FLICKER =
   '.flame{transform-box:fill-box;transform-origin:50% 100%;animation:flicker 1.7s ease-in-out infinite}' +
   '@keyframes flicker{0%,100%{transform:scale(1,1)}30%{transform:scale(0.92,1.06)}55%{transform:scale(1.05,0.95)}80%{transform:scale(0.97,1.03)}}';
 const STILL = '@media (prefers-reduced-motion: reduce){*{animation:none!important}}';
+const PULSE = '.pulse{animation:pulse 2.4s ease-in-out infinite}@keyframes pulse{50%{opacity:0.4}}';
 
 const HEADER_CSS =
   FLICKER +
+  PULSE +
   '.glow{animation:glow 2.3s ease-in-out infinite}' +
   '.late{animation-delay:-0.9s}' +
   '.cursor{animation:blink 1.1s steps(1) 4}' +
@@ -113,8 +115,31 @@ const HEADER_CSS =
   '@keyframes blink{50%{opacity:0}}' +
   STILL;
 
-function header(data: Stats, config: Config) {
-  const h = 240;
+const CH = 12 * ADVANCE;
+const badgeW = (label: string, value: string, lead = 0) => Math.round(24 + lead + label.length + (label.length + 1 + value.length) * CH);
+const badge = (x: number, w: number, label: string, value: string, ink: string, lead = 0) =>
+  `<rect x="${x + 0.5}" y="232.5" width="${w - 1}" height="23" rx="3" fill="${C.bg}" stroke="${ink}"/>` +
+  `<text x="${x + 12 + lead}" y="248" font-size="12" fill="${C.fg}"><tspan fill="${ink}" font-weight="700" letter-spacing="1">${label}</tspan> ${esc(value)}</text>`;
+
+function statusRow(year: string, shift: string, event: string) {
+  const gap = 12;
+  const [startW, shiftW] = [badgeW('START', year), badgeW('SHIFT', shift)];
+  const max = Math.floor((W - 72 - startW - shiftW - 2 * gap - badgeW('ACTIVE EVENT', '· ', 14)) / CH);
+  const [, what = '', when = ''] = event.match(/^(.*?)( · \w{3} \d{1,2})?$/s) ?? [];
+  const cut = what.lastIndexOf(' ') + 1;
+  const value = `· ${what.slice(0, cut)}${clip(what.slice(cut), max - when.length - cut)}${when}`;
+  const eventW = badgeW('ACTIVE EVENT', value, 14);
+  const x = Math.round(W / 2 - (startW + shiftW + eventW + 2 * gap) / 2);
+  const ex = x + startW + shiftW + 2 * gap;
+  return `<g id="status">` +
+    badge(x, startW, 'START', year, C.teal) +
+    badge(x + startW + gap, shiftW, 'SHIFT', shift, C.teal) +
+    badge(ex, eventW, 'ACTIVE EVENT', value, C.amber, 14) +
+    `<rect class="pulse" x="${ex + 12}" y="241" width="6" height="6" fill="${C.amber}"/></g>`;
+}
+
+function header(stats: Stats, config: Config, { createdAt, event }: Data) {
+  const h = 276;
   const torch = (cx: number, late: string) =>
     `<circle class="glow${late}" cx="${cx}" cy="92" r="130" fill="url(#glow)"/>` +
     `<g class="flame${late}">${pixels(FLAME, cx - 18, 64, 6, { a: C.amber, f: C.fg })}</g>` +
@@ -123,7 +148,7 @@ function header(data: Stats, config: Config) {
   const tagWidth = config.tagline.length * 16 * ADVANCE;
   const tagX = W / 2 - (tagWidth + 13) / 2;
   const segments = 20;
-  const filled = Math.floor((data.xp / data.xpNext) * segments);
+  const filled = Math.floor((stats.xp / stats.xpNext) * segments);
   const barX = W / 2 - (segments * 19 - 3) / 2;
   const bar = Array.from({ length: segments }, (_, i) =>
     `<rect x="${barX + i * 19 + 0.5}" y="204.5" width="15" height="9" fill="${i < filled ? C.teal : C.panel}" stroke="${i < filled ? C.teal : C.line}"/>`,
@@ -133,12 +158,13 @@ function header(data: Stats, config: Config) {
     wall(W, h, torch(104, '') + torch(W - 104, ' late')) +
     text(W / 2 + 3, 115, 48, C.line, name, nameAttrs) +
     text(W / 2, 112, 48, C.fg, name, nameAttrs) +
-    text(W / 2, 148, 17, C.amber, `LV.${data.level} ${config.class.toUpperCase()}`, ' text-anchor="middle" font-weight="700" letter-spacing="4"') +
+    text(W / 2, 148, 17, C.amber, `LV.${stats.level} ${config.class.toUpperCase()}`, ' text-anchor="middle" font-weight="700" letter-spacing="4"') +
     text(tagX, 182, 16, C.mute, config.tagline, ` textLength="${tagWidth}"`) +
     `<rect class="cursor" x="${tagX + tagWidth + 4}" y="168" width="9" height="17" fill="${C.teal}"/>` +
     text(barX - 12, 213, 12, C.teal, 'XP', ' text-anchor="end" font-weight="700" letter-spacing="1"') +
     bar +
-    text(barX + segments * 19 + 9, 213, 12, C.mute, `${data.xp} / ${data.xpNext}`),
+    text(barX + segments * 19 + 9, 213, 12, C.mute, `${stats.xp} / ${stats.xpNext}`) +
+    statusRow(createdAt.slice(0, 4), config.class, event),
     HEADER_CSS,
   );
 }
@@ -240,7 +266,7 @@ function quest(name: string, description: string, language: string, stars: numbe
   const lines = wrap(description, 50);
   const shown = [lines[0], lines.slice(1).join(' ')].filter(Boolean).map((line) => clip(line, 50));
   const ink = status === 'BERJALAN' ? C.teal : C.mute;
-  const badgeW = Math.round(status.length * 8.6 + 20);
+  const statusW = Math.round(status.length * 8.6 + 20);
   const starX = Math.round(44 + language.length * 13 * ADVANCE + 24);
   return svg(QW, QH,
     panel(QW, QH) +
@@ -252,8 +278,8 @@ function quest(name: string, description: string, language: string, stars: numbe
     text(44, 144, 13, C.mute, language) +
     pixels(STAR, starX, 135, 2, { '#': C.amber }) +
     text(starX + 16, 144, 13, C.fg, count(stars)) +
-    `<rect x="${454 - badgeW + 0.5}" y="128.5" width="${badgeW - 1}" height="23" rx="3" fill="none" stroke="${ink}"/>` +
-    text(454 - badgeW / 2, 144, 11, ink, status, ' text-anchor="middle" letter-spacing="2"'),
+    `<rect x="${454 - statusW + 0.5}" y="128.5" width="${statusW - 1}" height="23" rx="3" fill="none" stroke="${ink}"/>` +
+    text(454 - statusW / 2, 144, 11, ink, status, ' text-anchor="middle" letter-spacing="2"'),
   );
 }
 
@@ -415,7 +441,7 @@ const armory = (languages: Language[], rows: Stat[]) =>
     `<div><dt>${esc(label)}${note ? ` · ${esc(note)}` : ''}</dt><dd>${star ? px(STAR, { '#': C.amber }) : ''}${count(value)}</dd></div>`,
   ).join('') + '</dl>';
 
-function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calendar: Data['calendar'], armoryBody: string) {
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { calendar, createdAt, event }: Data, armoryBody: string) {
   const rooms: Room[] = [
     ...quests.map((q, i) => ({
       id: `quest-${i + 1}`,
@@ -493,6 +519,10 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calen
     `.class{margin:10px 0 0;color:var(--amber);font-weight:700;letter-spacing:.2em;font-size:.85rem}` +
     `.tagline,.hint,.desc,footer{color:var(--mute)}` +
     `.tagline{margin:4px 0 0}` +
+    `.badges{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0;font-size:.8rem}` +
+    `.badges li{padding:4px 10px;border:1px solid var(--teal);border-radius:3px;overflow-wrap:anywhere}` +
+    `.badges b{color:var(--teal);letter-spacing:.1em}.badges .event{border-color:var(--amber)}.badges .event b{color:var(--amber)}` +
+    `.pulse{display:inline-block;width:.5em;height:.5em;margin-right:.6em;background:var(--amber)}${PULSE}${STILL}` +
     `.hint{margin:16px 0 0;font-size:.85rem}` +
     `main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}` +
     `@media (max-width:${STACK}px){main{grid-template-columns:minmax(0,1fr)}}` +
@@ -560,7 +590,10 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calen
     `<meta name="description" content="${esc(`${config.name}, ${config.class}. ${config.tagline}.`)}">\n` +
     `<meta name="theme-color" content="${C.bg}">\n<style>${css}</style>\n</head>\n<body>\n` +
     `<header><h1>${esc(config.name)}</h1><p class="class">LV.${stats.level} ${esc(config.class.toUpperCase())}</p>` +
-    `<p class="tagline">${esc(config.tagline)}</p><p class="hint">Pick a room on the map to explore it.</p></header>\n` +
+    `<p class="tagline">${esc(config.tagline)}</p>` +
+    `<ul class="badges"><li><b>START</b> ${esc(createdAt.slice(0, 4))}</li><li><b>SHIFT</b> ${esc(config.class)}</li>` +
+    `<li class="event"><span class="pulse" aria-hidden="true"></span><b>ACTIVE EVENT</b> · ${esc(event)}</li></ul>` +
+    `<p class="hint">Pick a room on the map to explore it.</p></header>\n` +
     `<main>${map}\n<section id="panel" class="panel" aria-live="polite">${rooms.find((r) => r.id === 'hall')?.body}</section></main>\n` +
     rooms.map((r) => `<template id="room-${r.id}">${r.body}</template>`).join('\n') + '\n' +
     `<footer><p>${FOOTER} <a href="https://github.com/${LOGIN}">Back to github.com/${LOGIN}</a></p></footer>\n` +
@@ -584,8 +617,9 @@ export function render(data: Data, config: Config) {
   const rows: Image[][] = [
     [{
       file: 'header.svg',
-      svg: header(stats, config),
-      alt: `${config.name}, level ${stats.level} ${config.class}. ${config.tagline}. XP ${stats.xp} of ${stats.xpNext} to level ${stats.level + 1}.`,
+      svg: header(stats, config, data),
+      alt: `${config.name}, level ${stats.level} ${config.class}. ${config.tagline}. XP ${stats.xp} of ${stats.xpNext} to level ${stats.level + 1}. ` +
+        `Start ${data.createdAt.slice(0, 4)}, shift ${config.class}. Active event: ${data.event}.`,
       width: '100%',
       href: PAGE_URL,
     }],
@@ -616,6 +650,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
-    page: page(config, stats, slots, data.calendar, armory(data.languages, sheet)),
+    page: page(config, stats, slots, data, armory(data.languages, sheet)),
   };
 }

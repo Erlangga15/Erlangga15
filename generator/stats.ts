@@ -45,14 +45,13 @@ const VERBS: Record<string, (p: GitHubEvent['payload']) => string> = {
   IssuesEvent: (p) => `${did(p.action)} an issue in`,
   IssueCommentEvent: () => 'Commented in',
   CreateEvent: (p) => (p.ref_type === 'repository' ? 'Created' : `Created a ${p.ref_type ?? 'ref'} in`),
-  DeleteEvent: (p) => `Deleted a ${p.ref_type ?? 'ref'} in`,
   ReleaseEvent: () => 'Released in',
   WatchEvent: () => 'Starred',
   ForkEvent: () => 'Forked',
 };
 
 export function activeEvent(events: GitHubEvent[]) {
-  const event = events[0];
+  const event = events.find((e) => e.type !== 'DeleteEvent');
   if (!event?.public) return 'Quietly questing';
   const date = new Date(event.created_at);
   const verb = VERBS[event.type]?.(event.payload) ?? 'Active in';
