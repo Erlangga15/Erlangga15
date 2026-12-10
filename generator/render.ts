@@ -109,7 +109,7 @@ function header(data: Stats, config: Config) {
   const tagWidth = config.tagline.length * 16 * ADVANCE;
   const tagX = W / 2 - (tagWidth + 13) / 2;
   const segments = 20;
-  const filled = Math.round((data.xp / data.xpNext) * segments);
+  const filled = Math.floor((data.xp / data.xpNext) * segments);
   const barX = W / 2 - (segments * 19 - 3) / 2;
   const bar = Array.from({ length: segments }, (_, i) =>
     `<rect x="${barX + i * 19 + 0.5}" y="204.5" width="15" height="9" fill="${i < filled ? C.teal : C.panel}" stroke="${i < filled ? C.teal : C.line}"/>`,
@@ -142,7 +142,8 @@ function dungeon(calendar: Data['calendar']) {
   const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
     const month = new Date(first.date).getUTCMonth();
     const prev = calendar.weeks[i - 1]?.contributionDays[0];
-    return prev && new Date(prev.date).getUTCMonth() !== month ? text(x0 + i * step, y0 - 10, 12, C.mute, MONTHS[month]) : '';
+    const fits = x0 + i * step + MONTHS[month].length * 12 * ADVANCE <= right;
+    return prev && fits && new Date(prev.date).getUTCMonth() !== month ? text(x0 + i * step, y0 - 10, 12, C.mute, MONTHS[month]) : '';
   }).join('');
   const days = calendar.weeks.flatMap(({ contributionDays }, i) =>
     contributionDays.map((day) => tile(x0 + i * step, y0 + new Date(day.date).getUTCDay() * step, day.contributionLevel)),

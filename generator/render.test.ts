@@ -116,7 +116,7 @@ test('level dan bar XP dihitung dari total kontribusi sepanjang akun, 500 XP per
 });
 
 test('bar XP header terisi sebanding dengan sisa XP, 20 segmen', () => {
-  for (const [allTime, filled] of [[2576, 3], [0, 0], [500, 0], [1250, 10]]) {
+  for (const [allTime, filled] of [[2576, 3], [0, 0], [500, 0], [1250, 10], [999, 19]]) {
     const segments = [...render({ ...data, allTime }, config).svgs['header.svg'].matchAll(/<rect [^>]*width="15" height="9" fill="(#[0-9a-f]{6})"/g)];
     assert.equal(segments.length, 20, `total ${allTime}`);
     assert.equal(segments.filter(([, fill]) => fill === '#3ec9b4').length, filled, `total ${allTime}`);
@@ -137,6 +137,14 @@ test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama
   assert.match(svg, />Less</);
   assert.match(svg, />More</);
   assert.match(svg, />2,233<\/tspan> contributions in the last year</);
+});
+
+test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
+  const svg = svgs['dungeon.svg'];
+  const right = Math.max(...[...svg.matchAll(/<rect x="(\d+)" y="\d+" width="13"/g)].map(([, x]) => Number(x) + 13));
+  const labels = [...svg.matchAll(/<text x="(\d+)" y="84" font-size="12"[^>]*>(\w+)</g)];
+  assert.ok(labels.length >= 10, `${labels.length} label`);
+  for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
 });
 
 test('peta dungeon di README mengarah ke https://erlangga.web.id', () => {
@@ -171,6 +179,7 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
     { env: {}, preload: '', message: /PROFILE_TOKEN or GITHUB_TOKEN/ },
     { env: { GITHUB_TOKEN: 't' }, preload: `globalThis.fetch=async()=>new Response('{"message":"Bad credentials"}',{status:401})`, message: /HTTP 401.*Bad credentials/ },
     { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>Response.json({data:{user:null},errors:[{message:'Could not resolve to a User'}]})`, message: /Could not resolve to a User/ },
+    { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>Response.json({data:{user:null},errors:[]})`, message: /user Erlangga15 not found/ },
     { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>{throw new TypeError('fetch failed',{cause:new Error('getaddrinfo ENOTFOUND')})}`, message: /fetch failed.*ENOTFOUND/ },
   ];
   for (const { env, preload, message } of cases) {

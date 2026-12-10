@@ -24,7 +24,7 @@ export async function fetchData(token: string, login: string): Promise<Data> {
   if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}: ${body.slice(0, 300)}`);
   const { data, errors } = JSON.parse(body);
   if (errors?.length || !data?.user) {
-    throw new Error(`GitHub API error: ${errors?.map((e: { message: string }) => e.message).join('; ') ?? `user ${login} not found`}`);
+    throw new Error(`GitHub API error: ${errors?.map((e: { message: string }) => e.message).join('; ') || `user ${login} not found`}`);
   }
   const user = data.user;
   return {
