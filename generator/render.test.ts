@@ -760,3 +760,7 @@ test('halaman hanya memakai warna palet Senja', () => {
   for (const color of colors) assert.ok(PALETTE.includes(color), color);
   assert.doesNotMatch(page, /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/);
 });
+
+test('ukuran huruf dasar halaman mengikuti setelan browser, tidak dikunci px', () => {
+  assert.match(page, /html\{[^}]*font:100%\/1\.6 /);
+});

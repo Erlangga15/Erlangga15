@@ -454,7 +454,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calen
   const css =
     `:root{${Object.entries(C).map(([k, v]) => `--${k}:${v}`).join(';')};color-scheme:dark}` +
     `*{box-sizing:border-box}` +
-    `html{background:var(--bg);color:var(--fg);font:16px/1.6 ${FONT};scrollbar-color:var(--line) var(--bg);-webkit-text-size-adjust:100%}` +
+    `html{background:var(--bg);color:var(--fg);font:100%/1.6 ${FONT};scrollbar-color:var(--line) var(--bg);-webkit-text-size-adjust:100%}` +
     `body{margin:0 auto;max-width:1120px;padding:clamp(20px,5vw,48px) clamp(16px,4vw,40px)}` +
     `::selection{background:var(--amber);color:var(--bg)}` +
     `a{color:var(--teal);text-underline-offset:3px}` +
