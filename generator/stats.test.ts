@@ -111,6 +111,18 @@ test('viewer dengan login lain hanya memakai data publik', async () => {
   assert.notDeepEqual(data.languages, fixture.languages);
 });
 
+test('setiap variabel yang dideklarasikan query GraphQL juga dipakai (GitHub menolak variableNotUsed)', async () => {
+  for (const viewer of ['Erlangga15', 'github-actions[bot]']) {
+    const fake = fakeApi({ viewer });
+    await withFetch(fake, () => fetchData(['tok-A'], 'Erlangga15'));
+    for (const { body } of fake.calls.filter((c) => c.body)) {
+      const { query } = JSON.parse(body);
+      const [, head = '', rest] = query.match(/^\s*query\s*(?:\(([^)]*)\))?([\s\S]*)$/);
+      for (const [, name] of head.matchAll(/\$(\w+)\s*:/g)) assert.match(rest, new RegExp(`\\$${name}\\b`), `viewer ${viewer}: $${name} tidak dipakai di ${query.split('\n')[1]?.trim()}`);
+    }
+  }
+});
+
 test('401 pada PROFILE_TOKEN memicu ulang dengan GITHUB_TOKEN beserta peringatan; gagal juga kalau token kedua ditolak', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const fake = fakeApi({ reject: 'tok-A' });
