@@ -127,6 +127,13 @@ test('setiap variabel yang dideklarasikan query GraphQL juga dipakai (GitHub men
   }
 });
 
+test('query repo meminta bahasa terbesar dulu agar repo dengan >20 bahasa tidak kehilangan yang besar', async () => {
+  const fake = fakeApi({ viewer: 'Erlangga15' });
+  await withFetch(fake, () => fetchData(['tok-A'], 'Erlangga15'));
+  const repoCalls = fake.calls.filter((c) => c.body.includes('pageInfo'));
+  assert.ok(repoCalls.length > 0 && repoCalls.every((c) => c.body.includes('languages(first: 20, orderBy: { field: SIZE, direction: DESC })')));
+});
+
 test('401 atau 403 pada PROFILE_TOKEN memicu ulang dengan GITHUB_TOKEN beserta peringatan; gagal juga kalau token kedua ditolak', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const fake = fakeApi({ reject: 'tok-A' });

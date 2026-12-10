@@ -471,6 +471,14 @@ test('alt dungeon di README memuat XP, streak (best), best day dan today', () =>
   assert.match(images[1].alt, /2,233 contributions in the last year\. XP 2,233 contributions, Streak 4 days in a row \(best 12\), Best day 30 on Aug 11, Today 0 contributions\. Opens/);
 });
 
+test('kalender kosong: best day "none yet" di kartu, alt dan Arena; bahasa kosong: alt inventory "none yet"', () => {
+  const empty = render({ ...calendarWith(() => 0), languages: [] }, config);
+  assert.match(textOf(groupOf(empty.svgs['dungeon.svg'], 'cards')), /BEST DAY 0 none yet TODAY/);
+  assert.match(empty.readme, /Best day 0 none yet, Today/);
+  assert.match(textOf(panelOf(empty.page, 'arena').match(/<dl class="cards">([\s\S]*?)<\/dl>/)?.[1] ?? ''), /Best day 0 none yet Today/);
+  assert.match(empty.readme, /Languages by code size: none yet\. Character stats/);
+});
+
 test('Arena menampilkan 4 kartu yang sama sebagai HTML di atas grid', () => {
   const arena = panelOf(page, 'arena');
   const cards = arena.match(/<dl class="cards">([\s\S]*?)<\/dl>/)?.[1] ?? '';

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { bestDay, MONTHS, monthDay, streak, today, type Language } from './stats.ts';
+import { bestDay, MONTHS, monthDay, MUTE, streak, today, type Language } from './stats.ts';
 
 type Link = { label: string; value: string; url: string };
 type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
@@ -27,7 +27,7 @@ export type Data = {
 type Stats = { level: number; xp: number; xpNext: number };
 type Image = { file: string; svg: string; alt: string; width: string; href?: string };
 
-const C = { bg: '#0e1424', panel: '#16203a', line: '#2c3f66', fg: '#e8edf7', mute: '#8fa1c4', amber: '#f4a63a', teal: '#3ec9b4' };
+const C = { bg: '#0e1424', panel: '#16203a', line: '#2c3f66', fg: '#e8edf7', mute: MUTE, amber: '#f4a63a', teal: '#3ec9b4' };
 const FONT = `ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace`;
 const ADVANCE = 0.6;
 const W = 960;
@@ -184,7 +184,7 @@ const tally = (calendar: Data['calendar']) => {
   return [
     { label: 'XP', value: calendar.totalContributions, note: plural(calendar.totalContributions, 'contribution') },
     { label: 'Streak', value: current, note: `${plural(current, 'day')} in a row (best ${count(best)})` },
-    { label: 'Best day', value: top.count, note: `on ${monthDay(top.date)}` },
+    { label: 'Best day', value: top.count, note: top.count ? `on ${monthDay(top.date)}` : 'none yet' },
     { label: 'Today', value: now, note: plural(now, 'contribution') },
   ];
 };
@@ -723,7 +723,7 @@ export function render(data: Data, config: Config) {
     [{
       file: 'inventory.svg',
       svg: inventory(data.languages, sheet),
-      alt: `Inventory. Languages by code size: ${data.languages.map((l) => `${l.name} ${percent(l.percent)}`).join(', ')}. ` +
+      alt: `Inventory. Languages by code size: ${data.languages.map((l) => `${l.name} ${percent(l.percent)}`).join(', ') || 'none yet'}. ` +
         `Character stats: ${sheet.map(({ label, note, value }) => `${label} ${count(value)}${note ? ` (${note})` : ''}`).join(', ')}.`,
       width: '100%',
     }],

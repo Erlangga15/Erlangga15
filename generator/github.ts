@@ -22,7 +22,7 @@ const OWN_REPOS = (viewer: boolean) => `query(${viewer ? '' : '$login: String!, 
   ${viewer ? 'viewer' : 'user(login: $login)'} {
     repositories(ownerAffiliations: OWNER, isFork: false, first: 100, after: $cursor${viewer ? '' : ', privacy: PUBLIC'}) {
       pageInfo { hasNextPage endCursor }
-      nodes { isPrivate isFork stargazerCount languages(first: 20) { edges { size node { name color } } } }
+      nodes { isPrivate isFork stargazerCount languages(first: 20, orderBy: { field: SIZE, direction: DESC }) { edges { size node { name color } } } }
     }
   }
 }`;

@@ -3,7 +3,7 @@ export type RepoLanguages = { isFork: boolean; languages: { edges: { size: numbe
 export type Language = { name: string; color: string; percent: number };
 type GitHubEvent = { type: string; public: boolean; created_at: string; repo: { name: string }; payload: { action?: string; ref_type?: string; pull_request?: { merged?: boolean } } };
 
-const MUTE = '#8fa1c4';
+export const MUTE = '#8fa1c4';
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const monthDay = (date: string) => `${MONTHS[new Date(date).getUTCMonth()]} ${new Date(date).getUTCDate()}`;
 const days = (calendar: Calendar) => calendar.weeks.flatMap((week) => week.contributionDays);
