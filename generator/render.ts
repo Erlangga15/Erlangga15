@@ -323,8 +323,8 @@ const questBody = (q: Quest | undefined) =>
       `<p class="desc">${esc(q.description)}</p>` +
       `<ul class="meta"><li><span class="lang"></span>${esc(q.language)}</li>` +
       `<li>${px(STAR, { '#': C.amber })}${stars(q.stars)}</li>` +
-      `<li class="status${q.status === 'BERJALAN' ? ' live' : ''}">${q.status}</li></ul>` +
-      `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on GitHub${px(ARROW, { '#': C.teal })}</a>`
+      `<li lang="id" class="status${q.status === 'BERJALAN' ? ' live' : ''}">${q.status}</li></ul>` +
+      `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on <span class="nw">GitHub${px(ARROW, { '#': C.teal })}</span></a>`
     : heading(px(LOCK, { '#': C.mute }), 'Locked quest') + '<p class="desc">A new public repo unlocks this slot.</p>';
 
 function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total: number) {
@@ -431,7 +431,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `.status{padding:2px 8px;border:1px solid var(--mute);border-radius:3px;font-size:.75rem;letter-spacing:.15em}` +
     `.status.live{border-color:var(--teal);color:var(--teal)}` +
     `.go{font-weight:700}` +
-    `.go .px{height:.7em;margin-left:8px}` +
+    `.go .px{height:.7em;margin-left:8px}.nw{white-space:nowrap}` +
     `.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}` +
     `.items li{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:8px 12px;background:var(--bg);border:1px solid var(--edge);border-radius:4px}` +
     `.items .px{grid-row:span 2;height:.9em}` +
@@ -444,7 +444,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `.links .px{height:1.3em}` +
     `.links b{display:block;color:var(--amber);font-size:.75rem;letter-spacing:.15em;text-transform:uppercase}` +
     `.stats{margin:0 0 16px}.stats div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}` +
-    `.stats dt{color:var(--mute)}.stats dd{margin:0;font-weight:700;text-align:end}` +
+    `.stats dt{color:var(--mute);flex:none}.stats dd{margin:0;font-weight:700;text-align:end}` +
     `.xp{display:block;width:100%;height:auto;margin:0 0 8px}` +
     `footer{margin-top:clamp(28px,5vw,48px);font-size:.85rem}`;
   const script =
