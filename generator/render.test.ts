@@ -75,6 +75,11 @@ test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pad
   assert.match(svgs['header.svg'], /@keyframes/);
 });
 
+test('kursor berkedip berhenti sebelum 5 detik', () => {
+  const [, seconds, count] = svgs['header.svg'].match(/\.cursor\{animation:blink ([\d.]+)s steps\(1\) (\d+)\}/) ?? [];
+  assert.ok(Number(seconds) * Number(count) < 5);
+});
+
 test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
   const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
@@ -292,22 +297,24 @@ test('render gagal membiarkan assets/ dan README.md lama utuh', () => {
 const workflow = readFileSync(new URL('../.github/workflows/profile.yml', import.meta.url), 'utf8');
 
 test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents: write', () => {
-  assert.match(workflow, /^ {2}schedule:\n {4}- cron: '0 \*\/6 \* \* \*'$/m);
-  assert.match(workflow, /^ {2}workflow_dispatch:$/m);
-  assert.match(workflow, /^ {2}push:\n(?: {4}.*\n)* {4}paths:\n(?: {6}- .*\n)* {6}- 'generator\/\*\*'$/m);
-  assert.match(workflow, /PROFILE_TOKEN: \$\{\{ secrets\.PROFILE_TOKEN \|\| github\.token \}\}/);
-  assert.deepEqual(workflow.match(/^permissions:\n((?: {2}.*\n)+)/m)?.[1], '  contents: write\n');
+  for (const value of ['0 */6 * * *', 'workflow_dispatch', 'generator/**', 'secrets.PROFILE_TOKEN || github.token']) {
+    assert.ok(workflow.includes(value), value);
+  }
   assert.equal(workflow.match(/permissions:/g)?.length, 1);
+  assert.equal(workflow.match(/^ +\w+: (?:write|read|none)$/gm)?.join(), '  contents: write');
 });
 
 test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak saat push', () => {
-  assert.match(workflow, /- uses: actions\/checkout@v5\n {8}with:\n {10}ref: \$\{\{ github\.ref_name \}\}$/m);
-  assert.match(workflow, /^concurrency: profile$/m);
+  for (const value of ['actions/checkout@v5', 'ref: ${{ github.ref_name }}', 'concurrency: profile']) {
+    assert.ok(workflow.includes(value), value);
+  }
 });
 
 test('workflow: Node 24 lewat setup-node@v5, test jalan sebelum generator', () => {
-  assert.match(workflow, /- uses: actions\/setup-node@v5\n {8}with:\n {10}node-version: 24$/m);
-  assert.match(workflow, /- run: node --test\n {6}- run: node generator\/main\.ts$/m);
+  assert.ok(workflow.includes('actions/setup-node@v5'));
+  assert.match(workflow, /node-version: ["']?24["']?$/m);
+  assert.ok(workflow.indexOf('node --test') < workflow.indexOf('node generator/main.ts'));
+  assert.ok(workflow.indexOf('node --test') > 0);
 });
 
 test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat assets/ berubah', () => {

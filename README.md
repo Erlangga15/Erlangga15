@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/header.svg?v=8552e2c7" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 376 of 500 to level 7."></p>
+<p align="center"><img src="assets/header.svg?v=ab01e127" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 376 of 500 to level 7."></p>
 
 <p align="center"><a href="https://erlangga.web.id"><img src="assets/dungeon.svg?v=578cf88c" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,582 contributions in the last year. Opens erlangga.web.id."></a></p>
 

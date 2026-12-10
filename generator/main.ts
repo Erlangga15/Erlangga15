@@ -1,10 +1,9 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fetchData } from './github.ts';
-import { render } from './render.ts';
+import { LOGIN, render } from './render.ts';
 
 const root = new URL('../', import.meta.url);
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
-const LOGIN = 'Erlangga15';
 
 async function data() {
   if (process.argv.includes('--fixture')) return load('fixture.json');

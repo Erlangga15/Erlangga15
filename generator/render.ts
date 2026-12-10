@@ -108,7 +108,7 @@ const HEADER_CSS =
   FLICKER +
   '.glow{animation:glow 2.3s ease-in-out infinite}' +
   '.late{animation-delay:-0.9s}' +
-  '.cursor{animation:blink 1.1s steps(1) infinite}' +
+  '.cursor{animation:blink 1.1s steps(1) 4}' +
   '@keyframes glow{0%,100%{opacity:0.75}45%{opacity:1}70%{opacity:0.82}}' +
   '@keyframes blink{50%{opacity:0}}' +
   STILL;
@@ -211,7 +211,7 @@ function inventory(items: Item[]) {
 const QW = 480;
 const QH = 172;
 const DAY = 86_400_000;
-const PROFILE_REPO = 'Erlangga15';
+export const LOGIN = 'Erlangga15';
 
 function quest(name: string, description: string, language: string, stars: number, status: string) {
   const lines = wrap(description, 50);
@@ -306,7 +306,7 @@ export function render(data: Data, config: Config) {
   for (const { name, rarity } of config.inventory) {
     if (!Object.hasOwn(RARITY, rarity)) throw new Error(`config.json: inventory item ${name} has rarity ${rarity}; use one of ${Object.keys(RARITY).join(', ')}.`);
   }
-  const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== PROFILE_REPO);
+  const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== LOGIN);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
   const quests = [0, 1, 2, 3].map((i) => questImage(picked[i], data.now, `quest-${i + 1}.svg`));
   const rows: Image[][] = [
