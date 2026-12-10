@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Language } from './stats.ts';
 
 type Link = { label: string; value: string; url: string };
 type Item = { name: string; rarity: string };
@@ -19,6 +20,10 @@ export type Data = {
   calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionCount: number; contributionLevel: Level }[] }[] };
   pinned: Repo[];
   recent: Repo[];
+  createdAt: string;
+  languages: Language[];
+  stats: { publicRepos: number; stars: number; pullRequests: number; issues: number };
+  event: string;
 };
 type Stats = { level: number; xp: number; xpNext: number };
 type Image = { file: string; svg: string; alt: string; width: string; href?: string };
