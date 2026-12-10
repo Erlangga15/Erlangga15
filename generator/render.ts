@@ -47,6 +47,7 @@ const CHEST = ['.######.', '#......#', '########', '#..##..#', '#..##..#', '#...
 const MARK = ['##', '##', '##', '##', '..', '##'];
 const STAR = ['..#..', '..#..', '#####', '.###.', '.#.#.'];
 const LOCK = ['..###..', '.#...#.', '.#...#.', '#######', '###.###', '###.###', '#######'];
+const HERO = ['..aaaa..', '.aaaaaa.', '.a.aa.a.', '..aaaa..', '.tttttt.', 't.tttt.t', '..tttt..', '..a..a..'];
 const RARITY: Record<string, { ink: string; edge: string }> = {
   LEGENDARY: { ink: C.amber, edge: C.amber },
   RARE: { ink: C.teal, edge: C.teal },
@@ -305,6 +306,18 @@ function footer() {
   );
 }
 
+export const walk: (from: number[], to: number[], row: number) => number[][] = ([x, y], [tx, ty], row) => {
+  const steps = [];
+  for (const [ax, ay] of x === tx ? [[tx, ty]] : [[x, row], [tx, row], [tx, ty]]) {
+    while (x !== ax || y !== ay) {
+      x += Math.sign(ax - x);
+      y += Math.sign(ay - y);
+      steps.push([x, y]);
+    }
+  }
+  return steps;
+};
+
 const T = 10;
 const CORRIDOR = 9;
 const ROOM_H = 6;
@@ -375,6 +388,8 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     },
   ];
   const doors = rooms.map((r) => r.x + Math.floor(r.w / 2));
+  const spots = rooms.map((r, i) => [doors[i], r.y + 3]);
+  const start = spots[rooms.findIndex((r) => r.id === 'hall')];
   const map =
     `<svg class="map" viewBox="0 0 ${33 * T} ${19 * T}" role="group" aria-label="Dungeon map" shape-rendering="crispEdges">` +
     `<defs><pattern id="floor" width="${T}" height="${T}" patternUnits="userSpaceOnUse">` +
@@ -382,16 +397,17 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `<g fill="url(#floor)"><rect x="${Math.min(...doors) * T}" y="${CORRIDOR * T}" width="${(Math.max(...doors) - Math.min(...doors) + 1) * T}" height="${T}"/>` +
     rooms.map((r, i) => `<rect x="${doors[i] * T}" y="${(r.y < CORRIDOR ? r.y + ROOM_H : CORRIDOR + 1) * T}" width="${T}" height="${2 * T}"/>`).join('') +
     '</g>' +
-    rooms.map((r) => {
+    rooms.map((r, i) => {
       const [x, y, w, h] = [r.x * T, r.y * T, r.w * T, ROOM_H * T];
       const [rows, colors] = r.icon;
-      return `<g class="room" data-room="${r.id}" role="button" tabindex="0" aria-label="${esc(r.name)}"${r.id === 'hall' ? ' aria-current="location"' : ''}>` +
+      return `<g class="room" data-room="${r.id}" data-at="${spots[i].join(' ')}" role="button" tabindex="0" aria-label="${esc(r.name)}"${r.id === 'hall' ? ' aria-current="location"' : ''}>` +
         `<rect class="ring" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}"/>` +
         `<rect class="wall" x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#floor)"${r.dashed ? ' stroke-dasharray="4 3"' : ''}/>` +
         pixels(rows, x + (w - rows[0].length * 2) / 2, y + 12, 2, colors) +
         `<text x="${x + w / 2}" y="${y + h - 11}" text-anchor="middle">${esc(r.label.toUpperCase())}</text></g>`;
     }).join('') +
-    '</svg>';
+    `<g id="hero" transform="translate(${start[0] * T + 1} ${start[1] * T + 1})" aria-hidden="true" pointer-events="none">` +
+    `${pixels(HERO, 0, 0, 1, { a: C.amber, t: C.teal })}</g></svg>`;
   const css =
     `:root{${Object.entries(C).map(([k, v]) => `--${k}:${v}`).join(';')};color-scheme:dark}` +
     `*{box-sizing:border-box}` +
@@ -448,11 +464,16 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `.xp{display:block;width:100%;height:auto;margin:0 0 8px}` +
     `footer{margin-top:clamp(28px,5vw,48px);font-size:.85rem}`;
   const script =
-    `const panel=document.getElementById('panel');const rooms=[...document.querySelectorAll('.room')];` +
-    `const stacked=matchMedia('(max-width: ${STACK}px)');` +
-    `const open=(room)=>{for(const r of rooms){if(r===room)r.setAttribute('aria-current','location');else r.removeAttribute('aria-current')}` +
+    `const panel=document.getElementById('panel');const rooms=[...document.querySelectorAll('.room')];const hero=document.getElementById('hero');` +
+    `const stacked=matchMedia('(max-width: ${STACK}px)');const still=matchMedia('(prefers-reduced-motion: reduce)');` +
+    `const walk=${walk};let at=${JSON.stringify(start)};let busy=false;` +
+    `const place=([x,y])=>hero.setAttribute('transform','translate('+(x*${T}+1)+' '+(y*${T}+1)+')');` +
+    `const show=(room)=>{for(const r of rooms){if(r===room)r.setAttribute('aria-current','location');else r.removeAttribute('aria-current')}` +
     `panel.replaceChildren(document.getElementById('room-'+room.dataset.room).content.cloneNode(true));` +
     `if(stacked.matches)panel.scrollIntoView()};` +
+    `const go=(steps,room,ms)=>{if(!steps.length){busy=false;return show(room)}place(steps.shift());setTimeout(()=>go(steps,room,ms),ms)};` +
+    `const open=(room)=>{if(busy)return;const to=room.dataset.at.split(' ').map(Number);const steps=walk(at,to,${CORRIDOR});at=to;` +
+    `if(still.matches){place(to);show(room)}else{busy=true;go(steps,room,Math.min(60,400/steps.length))}};` +
     `for(const room of rooms){room.addEventListener('click',()=>open(room));` +
     `room.addEventListener('keydown',(event)=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();open(room)})}`;
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
