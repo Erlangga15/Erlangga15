@@ -617,6 +617,9 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
     assert.ok(!press(key, { [mod]: true }), `${mod}+${key} milik browser`);
     assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01'], `${mod}+${key}`);
   }
+  assert.ok(press('ArrowRight', { shiftKey: true }), 'Shift tetap menggerakkan grid');
+  assert.equal(dateOf({ 'aria-label': readout.textContent }), '2026-01-08', 'Shift+ArrowRight');
+  on('2026-01-01').focus();
   for (const [key, date] of [['ArrowRight', '2026-01-08'], ['ArrowDown', '2026-01-09'], ['ArrowUp', '2026-01-08'], ['ArrowLeft', '2026-01-01']]) {
     assert.ok(press(key), key);
     assert.equal(dateOf({ 'aria-label': readout.textContent }), date, key);
