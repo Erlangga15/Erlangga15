@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Language } from './stats.ts';
+import { bestDay, streak, today, type Language } from './stats.ts';
 
 type Link = { label: string; value: string; url: string };
 type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
@@ -52,6 +52,9 @@ const MARK = ['##', '##', '##', '##', '..', '##'];
 const STAR = ['..#..', '..#..', '#####', '.###.', '.#.#.'];
 const LOCK = ['..###..', '.#...#.', '.#...#.', '#######', '###.###', '###.###', '#######'];
 const HERO = ['..aaaa..', '.aaaaaa.', '.a.aa.a.', '..aaaa..', '.tttttt.', 't.tttt.t', '..tttt..', '..a..a..'];
+const MOON = ['....aaa....', '..aaaa.....', '.aaaa......', '.aaa.......', 'aaaa.......', 'aaaa.......', 'aaaa.......', '.aaa.......', '.aaaa......', '..aaaa.....', '....aaa....'];
+const KITE = ['...a...', '..ada..', '.aadaa.', 'addddda', '.aadaa.', '..ada..', '...a...', '...t...', '....t..', '...t...', '..t....', '...t...'];
+const PLAY = ['#..', '##.', '###', '##.', '#..'];
 const ICONS: Record<string, string[]> = {
   email: ['########', '##....##', '#.#..#.#', '#..##..#', '#......#', '#......#', '########'],
   linkedin: ['########', '#.######', '########', '#.#....#', '#.#.##.#', '#.#.##.#', '#.#.##.#', '########'],
@@ -173,10 +176,65 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const count = (n: number) => n.toLocaleString('en-US');
 const tile = (x: number, y: number, level: Level, attrs = '') => `<rect${attrs} x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
 
-function dungeon(calendar: Data['calendar']) {
-  const h = 262;
+const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`);
+const monthDay = (date: string) => `${MONTHS[new Date(date).getUTCMonth()]} ${new Date(date).getUTCDate()}`;
+
+const tally = (calendar: Data['calendar']) => {
+  const { current, best } = streak(calendar);
+  const top = bestDay(calendar);
+  const now = today(calendar);
+  return [
+    { label: 'XP', value: calendar.totalContributions, note: plural(calendar.totalContributions, 'contribution') },
+    { label: 'Streak', value: current, note: `${plural(current, 'day')} in a row (best ${count(best)})` },
+    { label: 'Best day', value: top.count, note: `on ${monthDay(top.date)}` },
+    { label: 'Today', value: now, note: plural(now, 'contribution') },
+  ];
+};
+
+const SKY_CSS =
+  '.t1{animation:twinkle 3.2s ease-in-out infinite}.t2{animation:twinkle 4.4s ease-in-out -1.5s infinite}.t3{animation:twinkle 5.8s ease-in-out -3s infinite}' +
+  '@keyframes twinkle{50%{opacity:0.25}}' +
+  '.shoot{animation:shoot 9s linear 2s infinite}' +
+  '@keyframes shoot{0%,86%{opacity:0;transform:translate(0,0)}89%{opacity:1}96%,100%{opacity:0;transform:translate(-150px,60px)}}' +
+  '.drift{animation:drift 40s linear -13s infinite}@keyframes drift{0%{transform:translate(-340px,0)}100%{transform:translate(680px,0)}}' +
+  '.bob{animation:bob 3.6s ease-in-out infinite}@keyframes bob{50%{transform:translate(0,5px)}}' +
+  '.sheen{animation:sheen 4.8s ease-in-out infinite}@keyframes sheen{0%,50%{transform:translate(0,0)}100%{transform:translate(290px,0)}}';
+
+const STARS = Array.from({ length: 120 }, (_, i) => [24 + Math.round(((i * 0.7548777) % 1) * 908), 66 + Math.round(((i * 0.5698403) % 1) * 94)])
+  .filter(([x, y]) => (x > 280 || y < 96) && (x < 846 || y > 110) && (x < 520 || y < 118) && (x < 712 || x > 800 || y < 72))
+  .slice(0, 42);
+
+function sky() {
+  const button = { x: 36, y: 104, w: 218, h: 30 };
+  return `<defs><clipPath id="band"><rect x="20" y="62" width="920" height="104" rx="4"/></clipPath>` +
+    `<clipPath id="button"><rect x="${button.x}" y="${button.y}" width="${button.w}" height="${button.h}" rx="3"/></clipPath>` +
+    `<linearGradient id="tail"><stop offset="0" stop-color="${C.fg}"/><stop offset="1" stop-color="${C.fg}" stop-opacity="0"/></linearGradient>` +
+    `<radialGradient id="glow"><stop offset="0" stop-color="${C.amber}" stop-opacity="0.3"/><stop offset="1" stop-color="${C.amber}" stop-opacity="0"/></radialGradient></defs>` +
+    `<g id="sky"><rect x="20.5" y="62.5" width="919" height="103" rx="4" fill="${C.bg}" stroke="${C.line}"/><g clip-path="url(#band)">` +
+    `<g id="stars">${[1, 2, 3].map((k) => `<g class="t${k}">` +
+      STARS.filter((_, i) => i % 3 === k - 1).map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" fill="${C.fg}"/>`).join('') + '</g>').join('')}</g>` +
+    `<g id="shooting"><path class="shoot" d="M520 72l24-9.6" stroke="url(#tail)" stroke-width="2" stroke-linecap="round" opacity="0"/></g>` +
+    `<g id="moon">${pixels(MOON, 858, 72, 3, { a: C.amber })}</g>` +
+    `<g id="kite"><g class="drift"><g class="bob">${pixels(KITE, 300, 68, 2, { a: C.amber, d: C.bg, t: C.teal })}</g></g></g>` +
+    `<g id="castle"><circle cx="784" cy="86" r="26" fill="url(#glow)"/>` +
+    `<path d="M724 136V92h4v4h4v-4h8v14h4v-4h4v4h4v-4h4v4h4v-4h4v4h4v-4h4v4h4V92h8v4h4v-4h4V136Z" fill="${C.panel}" stroke="${C.line}"/>` +
+    `<path d="M753 136v-14a5 5 0 0 1 10 0v14z" fill="${C.bg}"/>` +
+    `<rect x="731" y="104" width="2" height="5" fill="${C.amber}"/><rect x="783" y="104" width="2" height="5" fill="${C.amber}"/>` +
+    `<g class="flame">${pixels(FLAME, 778, 76, 2, { a: C.amber, f: C.fg })}</g>` +
+    `<path d="M500 170C590 150 660 128 758 128C860 128 900 142 944 152V170Z" fill="${C.panel}" stroke="${C.line}"/></g>` +
+    `<g id="explore"><rect x="${button.x + 0.5}" y="${button.y + 0.5}" width="${button.w - 1}" height="${button.h - 1}" rx="3" fill="${C.panel}" stroke="${C.teal}"/>` +
+    text(button.x + 14, button.y + 19, 12, C.teal, 'EXPLORE THE DUNGEON', ' font-weight="700" letter-spacing="2"') +
+    pixels(PLAY, button.x + button.w - 20, button.y + 10, 2, { '#': C.teal }) +
+    `<g clip-path="url(#button)"><path class="sheen" d="M${button.x - 44} ${button.y + button.h}l12-${button.h}h16l-12 ${button.h}z" fill="${C.fg}" fill-opacity="0.18"/></g>` +
+    pixels(ARROW, 36, 143, 2, { '#': C.teal }) +
+    text(54, 152, 12, C.mute, PAGE_NAME) + '</g>' +
+    '</g></g>';
+}
+
+function dungeon(calendar: Data['calendar'], cards: ReturnType<typeof tally>) {
+  const h = 454;
   const x0 = 70;
-  const y0 = 94;
+  const y0 = 196;
   const step = 16;
   const right = x0 + calendar.weeks.length * step - 3;
   const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
@@ -185,26 +243,53 @@ function dungeon(calendar: Data['calendar']) {
     const fits = x0 + i * step + MONTHS[month].length * 12 * ADVANCE <= right;
     return prev && fits && new Date(prev.date).getUTCMonth() !== month ? text(x0 + i * step, y0 - 10, 12, C.mute, MONTHS[month]) : '';
   }).join('');
-  const days = calendar.weeks.flatMap(({ contributionDays }, i) =>
-    contributionDays.map((day) => tile(x0 + i * step, y0 + new Date(day.date).getUTCDay() * step, day.contributionLevel)),
-  ).join('');
+  const cells = calendar.weeks.flatMap(({ contributionDays }, i) =>
+    contributionDays.map((day) => ({ ...day, x: x0 + i * step, y: y0 + new Date(day.date).getUTCDay() * step })),
+  );
+  const best = bestDay(calendar);
+  const peak = best.count ? cells.find((day) => day.date === best.date) : undefined;
+  const home = cells[cells.length - 1];
+  const path = cells.slice(-(streak(calendar).current + (today(calendar) ? 0 : 1)));
+  const loop = (path.length - 1) / 2 + 2;
+  const stride = path.length > 1
+    ? `.stride{animation:stride ${loop}s steps(1) infinite}@keyframes stride{` +
+      path.map((day, i) => `${+((i * 50) / loop).toFixed(3)}%{transform:translate(${day.x - home.x}px,${day.y - home.y}px)}`).join('') +
+      '100%{transform:translate(0px,0px)}}'
+    : '';
   const levels = Object.keys(TILE) as Level[];
+  const legendY = 321;
   const legendX = right - 44 - levels.length * step;
+  const cardY = 350;
+  const [cardW, gap] = [210, 13];
   return svg(W, h,
     panel(W, h) +
     `<g class="flame">${pixels(FLAME, 39, 26, 3, { a: C.amber, f: C.fg })}</g>` +
     text(70, 46, 15, C.amber, 'DUNGEON MAP', ' font-weight="700" letter-spacing="3"') +
     `<text x="${right}" y="46" font-size="15" fill="${C.mute}" text-anchor="end">` +
     `<tspan fill="${C.fg}" font-weight="700">${count(calendar.totalContributions)}</tspan> contributions in the last year</text>` +
+    sky() +
     months +
     ['Mon', 'Wed', 'Fri'].map((day, i) => text(36, y0 + (i * 2 + 1) * step + 11, 12, C.mute, day)).join('') +
-    `<g id="days">${days}</g>` +
-    pixels(ARROW, 36, 226, 2, { '#': C.teal }) +
-    text(54, 235, 12, C.mute, PAGE_NAME) +
-    text(legendX - 8, 235, 12, C.mute, 'Less', ' text-anchor="end"') +
-    `<g id="legend">${levels.map((level, i) => tile(legendX + i * step, 225, level)).join('')}</g>` +
-    text(right - 36, 235, 12, C.mute, 'More'),
-    FLICKER + STILL,
+    `<g id="days">${cells.map((day) => tile(day.x, day.y, day.contributionLevel)).join('')}</g>` +
+    (peak ? `<rect class="pulse" x="${peak.x - 2}" y="${peak.y - 2}" width="17" height="17" rx="3" fill="none" stroke="${C.amber}" stroke-width="2"/>` : '') +
+    `<g id="hero"><g class="stride"><rect x="${home.x - 3}" y="${home.y - 3}" width="18" height="18" rx="3" fill="${C.bg}"/>` +
+    `${pixels(HERO, home.x - 2, home.y - 2, 2, { a: C.amber, t: C.teal })}</g></g>` +
+    tile(37, legendY, 'NONE') +
+    `<rect x="35" y="${legendY - 2}" width="17" height="17" rx="3" fill="none" stroke="${C.amber}" stroke-width="2"/>` +
+    text(60, legendY + 10, 12, C.mute, 'Best day') +
+    pixels(HERO, 140, legendY - 2, 2, { a: C.amber, t: C.teal }) +
+    text(164, legendY + 10, 12, C.mute, 'Hero = me walking my streak') +
+    text(legendX - 8, legendY + 10, 12, C.mute, 'No commits', ' text-anchor="end"') +
+    `<g id="legend">${levels.map((level, i) => tile(legendX + i * step, legendY, level)).join('')}</g>` +
+    text(right - 36, legendY + 10, 12, C.mute, 'More') +
+    `<g id="cards">${cards.map(({ label, value, note }, i) => {
+      const x = 36 + i * (cardW + gap);
+      return `<rect x="${x + 0.5}" y="${cardY + 0.5}" width="${cardW - 1}" height="79" rx="4" fill="${C.bg}" stroke="${C.line}"/>` +
+        text(x + 16, cardY + 22, 11, C.amber, label.toUpperCase(), ' font-weight="700" letter-spacing="2"') +
+        text(x + 16, cardY + 50, 22, C.fg, count(value), ' font-weight="700"') +
+        text(x + 16, cardY + 68, 12, C.mute, note);
+    }).join('')}</g>`,
+    FLICKER + PULSE + SKY_CSS + stride + STILL,
   );
 }
 
@@ -474,6 +559,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { cal
       id: 'arena', label: 'Arena', name: 'Arena: contributions', x: 23, y: 12, w: 9,
       icon: [FLAME, { a: C.amber, f: C.fg }],
       body: heading(px(FLAME, { a: C.amber, f: C.fg }), 'Arena') +
+        `<dl class="cards">${tally(calendar).map(({ label, value, note }) => `<div><dt>${label}</dt><dd><b>${count(value)}</b> ${note}</dd></div>`).join('')}</dl>` +
         calendarGrid(calendar) +
         `<dl class="stats">` +
         `<div><dt>Level</dt><dd>${stats.level} ${esc(config.class)}</dd></div>` +
@@ -560,6 +646,10 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { cal
     `.links a:hover{border-color:var(--teal)}` +
     `.links .px{height:1.3em}` +
     `.links b{display:block;color:var(--amber);font-size:.75rem;letter-spacing:.15em;text-transform:uppercase}` +
+    `.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px;margin:0 0 20px}` +
+    `.cards div{padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:4px}` +
+    `.cards dt{color:var(--amber);font-size:.75rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase}` +
+    `.cards dd{margin:2px 0 0;color:var(--mute);font-size:.85rem}.cards b{display:block;color:var(--fg);font-size:1.4rem;line-height:1.3}` +
     `.total{text-wrap:balance}.total b{color:var(--fg)}` +
     `.cal{display:block;width:100%;height:auto}` +
     `.cal [role=gridcell]{outline:none;stroke-width:2px;vector-effect:non-scaling-stroke;-webkit-tap-highlight-color:transparent}` +
@@ -610,6 +700,7 @@ export function render(data: Data, config: Config) {
   const valueSize = Math.min(14, Math.floor((204 / (longest * ADVANCE)) * 10) / 10);
   const stats = { level: Math.floor(data.allTime / XP_PER_LEVEL) + 1, xp: data.allTime % XP_PER_LEVEL, xpNext: XP_PER_LEVEL };
   const sheet = characterStats(data, stats, config);
+  const cards = tally(data.calendar);
   const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== LOGIN);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
   const slots = [0, 1, 2, 3].map((i) => picked[i] && questOf(picked[i], data.now));
@@ -625,8 +716,9 @@ export function render(data: Data, config: Config) {
     }],
     [{
       file: 'dungeon.svg',
-      svg: dungeon(data.calendar),
-      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens the interactive dungeon map at ${PAGE_NAME}.`,
+      svg: dungeon(data.calendar, cards),
+      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. ` +
+        `${cards.map(({ label, value, note }) => `${label} ${count(value)} ${note}`).join(', ')}. Opens the interactive dungeon map at ${PAGE_NAME}.`,
       width: '100%',
       href: PAGE_URL,
     }],
