@@ -319,7 +319,7 @@ test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator
 });
 
 test('workflow: setiap run membangun site/ lalu mengunggah dan men-deploy-nya ke GitHub Pages lewat environment github-pages', () => {
-  assert.doesNotMatch(workflow, /^\s+if:/m);
+  assert.doesNotMatch(workflow, /^\s+(?:-\s+)?if:/m);
   const order = ['node generator/main.ts', 'name: Commit changes', 'actions/configure-pages@v6', 'actions/upload-pages-artifact@v5', 'actions/deploy-pages@v5'];
   const at = order.map((value) => workflow.indexOf(value));
   assert.ok(at.every((i) => i > 0), order.filter((_, i) => at[i] < 0).join());
