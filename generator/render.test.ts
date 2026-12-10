@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { render } from './render.ts';
 
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
@@ -458,6 +459,69 @@ test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   const safe = 'Tom &#38; &#60;Jerry&#62; &#34;say&#34; &#39;hi&#39;';
   assert.ok(out.match(/<title>(.*?)<\/title>/)?.[1].includes(safe));
   for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
+});
+
+const runPage = (html: string, width: number) => {
+  const panel = {
+    html: html.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/)?.[1],
+    scrolls: [] as unknown[][],
+    replaceChildren(node: string) { this.html = node; },
+    scrollIntoView(...args: unknown[]) { this.scrolls.push(args); },
+  };
+  const rooms = roomsOf(html).map((attrs) => {
+    const handlers: Record<string, (event?: object) => void> = {};
+    const current = new Map(attrs['aria-current'] ? [['aria-current', attrs['aria-current']]] : []);
+    return {
+      dataset: { room: attrs['data-room'] },
+      setAttribute: (key: string, value: string) => current.set(key, value),
+      removeAttribute: (key: string) => current.delete(key),
+      getAttribute: (key: string) => current.get(key) ?? null,
+      addEventListener: (type: string, handler: (event?: object) => void) => { handlers[type] = handler; },
+      fire: (type: string, event: object = {}) => handlers[type]?.(event),
+    };
+  });
+  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '', {
+    document: {
+      querySelectorAll: (selector: string) => (selector === '.room' ? rooms : []),
+      getElementById: (id: string) =>
+        id === 'panel' ? panel : { content: { cloneNode: (deep: boolean) => (deep ? panelOf(html, id.replace(/^room-/, '')) : '') } },
+    },
+    matchMedia: (query: string) => ({ matches: Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? -1) >= width }),
+  });
+  const room = (id: string) => rooms.find((r) => r.dataset.room === id)!;
+  const opened = () => rooms.filter((r) => r.getAttribute('aria-current') === 'location').map((r) => r.dataset.room);
+  return { panel, room, opened };
+};
+
+test('klik, Enter dan Space pada ruang mengganti isi panel aria-live dan menandai ruang itu; tombol lain tidak', () => {
+  const { panel, room, opened } = runPage(page, 1280);
+  for (const id of ['quest-1', 'quest-2', 'quest-3', 'quest-4', 'armory', 'arena', 'hall']) {
+    room(id).fire('click');
+    assert.equal(panel.html, panelOf(page, id), id);
+    assert.deepEqual(opened(), [id]);
+  }
+  for (const [key, id] of [['Enter', 'armory'], [' ', 'quest-3']]) {
+    let prevented = false;
+    room(id).fire('keydown', { key, preventDefault: () => { prevented = true; } });
+    assert.equal(panel.html, panelOf(page, id), JSON.stringify(key));
+    assert.deepEqual(opened(), [id]);
+    assert.ok(prevented, `${JSON.stringify(key)} tidak men-scroll halaman`);
+  }
+  for (const key of ['a', 'Tab', 'Escape']) room('arena').fire('keydown', { key, preventDefault: () => assert.fail(key) });
+  assert.equal(panel.html, panelOf(page, 'quest-3'));
+  assert.deepEqual(opened(), ['quest-3']);
+});
+
+test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; di 1280 px tidak men-scroll', () => {
+  const phone = runPage(page, 390);
+  phone.room('armory').fire('click');
+  phone.room('arena').fire('keydown', { key: 'Enter', preventDefault() {} });
+  assert.equal(phone.panel.scrolls.length, 2);
+  for (const args of phone.panel.scrolls) assert.ok(!args.some((arg) => (arg as { behavior?: string })?.behavior === 'smooth'), JSON.stringify(args));
+  assert.doesNotMatch(page, /scroll-behavior\s*:\s*smooth/);
+  const desktop = runPage(page, 1280);
+  desktop.room('armory').fire('click');
+  assert.deepEqual(desktop.panel.scrolls, []);
 });
 
 test('halaman hanya memakai warna palet Senja', () => {
