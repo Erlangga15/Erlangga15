@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 
 type Link = { label: string; value: string; url: string };
-type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
+type Item = { name: string; rarity: string };
+type Config = { name: string; class: string; tagline: string; about: string; inventory: Item[]; connect: Link[] };
 type Level = 'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE';
 type Repo = {
   name: string;
@@ -13,6 +14,7 @@ type Repo = {
   isFork: boolean;
 };
 export type Data = {
+  now: string;
   allTime: number;
   calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionLevel: Level }[] }[] };
   pinned: Repo[];
@@ -40,6 +42,16 @@ const SCONCE = ['mmmmmm', '.mmmm.', '..ll..', '..ll..', '..ll..', '.llll.', 'mmm
 const SCROLL = ['#######.', '#.....##', '.#....#.', '.#.##.#.', '.#....#.', '.#.##.#.', '##....#.', '.#######'];
 const ARROW = ['..###', '...##', '..#.#', '.#...', '#....'];
 const GEM = ['.#.', '###', '.#.'];
+const JEWEL = ['..#..', '.###.', '#####', '.###.', '..#..'];
+const CHEST = ['.######.', '#......#', '########', '#..##..#', '#..##..#', '#......#', '########'];
+const MARK = ['##', '##', '##', '##', '..', '##'];
+const STAR = ['..#..', '..#..', '#####', '.###.', '.#.#.'];
+const LOCK = ['..###..', '.#...#.', '.#...#.', '#######', '###.###', '###.###', '#######'];
+const RARITY: Record<string, { ink: string; edge: string }> = {
+  LEGENDARY: { ink: C.amber, edge: C.amber },
+  RARE: { ink: C.teal, edge: C.teal },
+  COMMON: { ink: C.mute, edge: C.line },
+};
 const ICONS: Record<string, string[]> = {
   email: ['########', '##....##', '#.#..#.#', '#..##..#', '#......#', '#......#', '########'],
   linkedin: ['########', '#.######', '########', '#.#....#', '#.#.##.#', '#.#.##.#', '#.#.##.#', '########'],
@@ -84,6 +96,8 @@ const wrap = (words: string, max: number) => {
   }
   return lines;
 };
+
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : s);
 
 const FLICKER =
   '.flame{transform-box:fill-box;transform-origin:50% 100%;animation:flicker 1.7s ease-in-out infinite}' +
@@ -168,6 +182,82 @@ function dungeon(calendar: Data['calendar']) {
   );
 }
 
+function inventory(items: Item[]) {
+  const cols = 5;
+  const slotW = 168;
+  const slotH = 64;
+  const gap = 12;
+  const y0 = 74;
+  const h = y0 + Math.ceil(items.length / cols) * (slotH + gap) - gap + 30;
+  const slots = items.map(({ name, rarity }, i) => {
+    const { ink, edge } = RARITY[rarity];
+    const x = 36 + (i % cols) * (slotW + gap);
+    const y = y0 + Math.floor(i / cols) * (slotH + gap);
+    return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${slotW - 1}" height="${slotH - 1}" rx="4" fill="${C.bg}" stroke="${edge}"/>` +
+      pixels(JEWEL, x + 16, y + 25, 3, { '#': ink }) +
+      text(x + 44, y + 28, 15, C.fg, clip(name, 12), ' font-weight="700"') +
+      text(x + 44, y + 47, 11, ink, rarity, ' letter-spacing="2"');
+  }).join('');
+  return svg(W, h,
+    panel(W, h) +
+    pixels(CHEST, 36, 26, 3, { '#': C.teal }) +
+    text(70, 46, 15, C.amber, 'INVENTORY', ' font-weight="700" letter-spacing="3"') +
+    `<text x="${W - 36}" y="46" font-size="15" fill="${C.mute}" text-anchor="end">` +
+    `<tspan fill="${C.fg}" font-weight="700">${items.length}</tspan> items</text>` +
+    slots,
+  );
+}
+
+const QW = 480;
+const QH = 172;
+const DAY = 86_400_000;
+const PROFILE_REPO = 'Erlangga15';
+
+function quest(name: string, description: string, language: string, stars: number, status: string) {
+  const lines = wrap(description, 50);
+  const shown = [lines[0], lines.slice(1).join(' ')].filter(Boolean).map((line) => clip(line, 50));
+  const ink = status === 'BERJALAN' ? C.teal : C.mute;
+  const badgeW = Math.round(status.length * 8.6 + 20);
+  const starX = Math.round(44 + language.length * 13 * ADVANCE + 24);
+  return svg(QW, QH,
+    panel(QW, QH) +
+    pixels(MARK, 26, 27, 3, { '#': C.amber }) +
+    text(44, 44, 18, C.fg, clip(name, 36), ' font-weight="700"') +
+    shown.map((line, i) => text(26, 80 + i * 22, 14, C.mute, line)).join('') +
+    `<path d="M26 116.5H454" stroke="${C.line}"/>` +
+    `<rect x="26" y="135" width="10" height="10" fill="${C.teal}"/>` +
+    text(44, 144, 13, C.mute, language) +
+    pixels(STAR, starX, 135, 2, { '#': C.amber }) +
+    text(starX + 16, 144, 13, C.fg, count(stars)) +
+    `<rect x="${454 - badgeW + 0.5}" y="128.5" width="${badgeW - 1}" height="23" rx="3" fill="none" stroke="${ink}"/>` +
+    text(454 - badgeW / 2, 144, 11, ink, status, ' text-anchor="middle" letter-spacing="2"'),
+  );
+}
+
+function locked() {
+  return svg(QW, QH,
+    `<rect x="4.5" y="0.5" width="${QW - 9}" height="${QH - 1}" rx="6" fill="${C.bg}" stroke="${C.line}" stroke-dasharray="6 5"/>` +
+    pixels(LOCK, QW / 2 - 10.5, 46, 3, { '#': C.line }) +
+    text(QW / 2, 110, 16, C.mute, 'Locked quest', ' text-anchor="middle" font-weight="700" letter-spacing="1"') +
+    text(QW / 2, 134, 13, C.mute, 'A new public repo unlocks this slot', ' text-anchor="middle"'),
+  );
+}
+
+const questImage = (repo: Repo | undefined, now: string, file: string): Image => {
+  if (!repo) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
+  const description = repo.description?.trim() || 'No description';
+  const language = repo.primaryLanguage?.name ?? 'No language';
+  const status = Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI';
+  const stars = `${count(repo.stargazerCount)} star${repo.stargazerCount === 1 ? '' : 's'}`;
+  return {
+    file,
+    svg: quest(repo.name, description, language, repo.stargazerCount, status),
+    alt: `Quest ${repo.name}: ${status}. ${description.replace(/\.$/, '')}. ${language}, ${stars}.`,
+    width: '50%',
+    href: repo.url,
+  };
+};
+
 function about(config: Config) {
   const lines = wrap(config.about, 80);
   const h = 92 + lines.length * 30;
@@ -213,6 +303,12 @@ export function render(data: Data, config: Config) {
   const longest = Math.max(...config.connect.map((link) => link.value.length));
   const valueSize = Math.min(14, Math.floor((204 / (longest * ADVANCE)) * 10) / 10);
   const stats = { level: Math.floor(data.allTime / XP_PER_LEVEL) + 1, xp: data.allTime % XP_PER_LEVEL, xpNext: XP_PER_LEVEL };
+  for (const { name, rarity } of config.inventory) {
+    if (!Object.hasOwn(RARITY, rarity)) throw new Error(`config.json: inventory item ${name} has rarity ${rarity}; use one of ${Object.keys(RARITY).join(', ')}.`);
+  }
+  const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== PROFILE_REPO);
+  const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
+  const quests = [0, 1, 2, 3].map((i) => questImage(picked[i], data.now, `quest-${i + 1}.svg`));
   const rows: Image[][] = [
     [{
       file: 'header.svg',
@@ -227,6 +323,14 @@ export function render(data: Data, config: Config) {
       width: '100%',
       href: MAP_URL,
     }],
+    [{
+      file: 'inventory.svg',
+      svg: inventory(config.inventory),
+      alt: `Inventory of ${config.inventory.length} items: ${config.inventory.map((item) => `${item.name} (${item.rarity.toLowerCase()})`).join(', ')}.`,
+      width: '100%',
+    }],
+    quests.slice(0, 2),
+    quests.slice(2),
     [{ file: 'about.svg', svg: about(config), alt: `About ${config.name}: ${config.about}`, width: '100%' }],
     config.connect.map((link) => {
       const key = link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
