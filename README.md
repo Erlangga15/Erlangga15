@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/header.svg?v=afa92606" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 398 of 500 to level 7."></p>
+<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/header.svg?v=afa92606" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 398 of 500 to level 7."></a></p>
 
-<p align="center"><a href="https://erlangga.web.id"><img src="assets/dungeon.svg?v=7b6ee9e4" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,604 contributions in the last year. Opens erlangga.web.id."></a></p>
+<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=e0968209" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,604 contributions in the last year. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
 
 <p align="center"><img src="assets/inventory.svg?v=7fe67056" width="100%" alt="Inventory of 10 items: JavaScript (legendary), TypeScript (legendary), Node.js (legendary), React (rare), Vue (rare), Express (rare), PostgreSQL (rare), MongoDB (rare), MySQL (common), FastAPI (common)."></p>
 

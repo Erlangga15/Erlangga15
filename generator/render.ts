@@ -16,7 +16,7 @@ type Repo = {
 export type Data = {
   now: string;
   allTime: number;
-  calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionLevel: Level }[] }[] };
+  calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionCount: number; contributionLevel: Level }[] }[] };
   pinned: Repo[];
   recent: Repo[];
 };
@@ -28,7 +28,8 @@ const FONT = `ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono',
 const ADVANCE = 0.6;
 const W = 960;
 const XP_PER_LEVEL = 500;
-const MAP_URL = 'https://erlangga.web.id';
+const PAGE_URL = 'https://erlangga15.github.io/Erlangga15/';
+const PAGE_NAME = PAGE_URL.replace(/^https:\/\/|\/$/g, '');
 const TILE: Record<Level, string> = {
   NONE: `fill="${C.bg}"`,
   FIRST_QUARTILE: `fill="${C.teal}" fill-opacity="0.3"`,
@@ -47,6 +48,7 @@ const CHEST = ['.######.', '#......#', '########', '#..##..#', '#..##..#', '#...
 const MARK = ['##', '##', '##', '##', '..', '##'];
 const STAR = ['..#..', '..#..', '#####', '.###.', '.#.#.'];
 const LOCK = ['..###..', '.#...#.', '.#...#.', '#######', '###.###', '###.###', '#######'];
+const HERO = ['..aaaa..', '.aaaaaa.', '.a.aa.a.', '..aaaa..', '.tttttt.', 't.tttt.t', '..tttt..', '..a..a..'];
 const RARITY: Record<string, { ink: string; edge: string }> = {
   LEGENDARY: { ink: C.amber, edge: C.amber },
   RARE: { ink: C.teal, edge: C.teal },
@@ -145,13 +147,13 @@ function header(data: Stats, config: Config) {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const count = (n: number) => n.toLocaleString('en-US');
+const tile = (x: number, y: number, level: Level, attrs = '') => `<rect${attrs} x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
 
 function dungeon(calendar: Data['calendar']) {
   const h = 262;
   const x0 = 70;
   const y0 = 94;
   const step = 16;
-  const tile = (x: number, y: number, level: Level) => `<rect x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
   const right = x0 + calendar.weeks.length * step - 3;
   const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
     const month = new Date(first.date).getUTCMonth();
@@ -174,7 +176,7 @@ function dungeon(calendar: Data['calendar']) {
     ['Mon', 'Wed', 'Fri'].map((day, i) => text(36, y0 + (i * 2 + 1) * step + 11, 12, C.mute, day)).join('') +
     `<g id="days">${days}</g>` +
     pixels(ARROW, 36, 226, 2, { '#': C.teal }) +
-    text(54, 235, 12, C.mute, new URL(MAP_URL).host) +
+    text(54, 235, 12, C.mute, PAGE_NAME) +
     text(legendX - 8, 235, 12, C.mute, 'Less', ' text-anchor="end"') +
     `<g id="legend">${levels.map((level, i) => tile(legendX + i * step, 225, level)).join('')}</g>` +
     text(right - 36, 235, 12, C.mute, 'More'),
@@ -243,18 +245,27 @@ function locked() {
   );
 }
 
-const questImage = (repo: Repo | undefined, now: string, file: string): Image => {
-  if (!repo) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
-  const description = repo.description?.trim() || 'No description';
-  const language = repo.primaryLanguage?.name ?? 'No language';
-  const status = Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI';
-  const stars = `${count(repo.stargazerCount)} star${repo.stargazerCount === 1 ? '' : 's'}`;
+type Quest = { name: string; url: string; description: string; language: string; stars: number; status: string };
+
+const questOf = (repo: Repo, now: string): Quest => ({
+  name: repo.name,
+  url: repo.url,
+  description: repo.description?.trim() || 'No description',
+  language: repo.primaryLanguage?.name ?? 'No language',
+  stars: repo.stargazerCount,
+  status: Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI',
+});
+
+const stars = (n: number) => `${count(n)} star${n === 1 ? '' : 's'}`;
+
+const questImage = (q: Quest | undefined, file: string): Image => {
+  if (!q) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
   return {
     file,
-    svg: quest(repo.name, description, language, repo.stargazerCount, status),
-    alt: `Quest ${repo.name}: ${status}. ${description.replace(/\.$/, '')}. ${language}, ${stars}.`,
+    svg: quest(q.name, q.description, q.language, q.stars, q.status),
+    alt: `Quest ${q.name}: ${q.status}. ${q.description.replace(/\.$/, '')}. ${q.language}, ${stars(q.stars)}.`,
     width: '50%',
-    href: repo.url,
+    href: q.url,
   };
 };
 
@@ -268,6 +279,8 @@ function about(config: Config) {
     lines.map((line, i) => text(36, 94 + i * 30, 18, C.fg, line)).join(''),
   );
 }
+
+const linkKey = (link: Link) => link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 function connect(link: Link, key: string, valueSize: number) {
   const w = 240;
@@ -294,6 +307,238 @@ function footer() {
   );
 }
 
+export const walk: (from: number[], to: number[], row: number) => number[][] = ([x, y], [tx, ty], row) => {
+  const steps = [];
+  for (const [ax, ay] of x === tx ? [[tx, ty]] : [[x, row], [tx, row], [tx, ty]]) {
+    while (x !== ax || y !== ay) {
+      x += Math.sign(ax - x);
+      y += Math.sign(ay - y);
+      steps.push([x, y]);
+    }
+  }
+  return steps;
+};
+
+const T = 10;
+const CORRIDOR = 9;
+const ROOM_H = 6;
+const STACK = 560;
+type Room = { id: string; label: string; name: string; x: number; y: number; w: number; icon: [string[], Record<string, string>]; body: string; dashed?: boolean };
+
+const px = (rows: string[], colors: Record<string, string>) =>
+  `<svg class="px" width="${rows[0].length * 3}" height="${rows.length * 3}" viewBox="0 0 ${rows[0].length} ${rows.length}" aria-hidden="true">` +
+  `${pixels(rows, 0, 0, 1, colors)}</svg>`;
+
+const heading = (icon: string, title: string) => `<h2>${icon}<span>${esc(title)}</span></h2>`;
+
+const questBody = (q: Quest | undefined) =>
+  q
+    ? heading(px(MARK, { '#': C.amber }), q.name) +
+      `<p class="desc">${esc(q.description)}</p>` +
+      `<ul class="meta"><li><span class="lang"></span>${esc(q.language)}</li>` +
+      `<li>${px(STAR, { '#': C.amber })}${stars(q.stars)}</li>` +
+      `<li lang="id" class="status${q.status === 'BERJALAN' ? ' live' : ''}">${q.status}</li></ul>` +
+      `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on <span class="nw">GitHub${px(ARROW, { '#': C.teal })}</span></a>`
+    : heading(px(LOCK, { '#': C.mute }), 'Locked quest') + '<p class="desc">A new public repo unlocks this slot.</p>';
+
+const contributions = (n: number) => `${count(n)} contribution${n === 1 ? '' : 's'}`;
+
+function calendarGrid({ totalContributions, weeks }: Data['calendar']) {
+  const bands = 3;
+  const per = Math.ceil(weeks.length / bands);
+  const [gut, top, band] = [34, 20, 20 + 7 * 16 + 14];
+  const at = (i: number) => [gut + (i % per) * 16, Math.floor(i / per) * band + top];
+  const month = (i: number) => new Date(weeks[Math.min(i, weeks.length - 1)].contributionDays[0].date).getUTCMonth();
+  const labels = weeks.map((_, i) => {
+    const [x, y] = at(i);
+    const show = i % per ? month(i) !== month(i - 1) : month(i) === month(i + 2);
+    return show && x + MONTHS[month(i)].length * 14 * ADVANCE <= gut + per * 16 ? text(x, y - 7, 14, C.mute, MONTHS[month(i)]) : '';
+  }).join('') + Array.from({ length: bands }, (_, b) => ['Mon', 'Wed', 'Fri'].map((day, j) => text(0, b * band + top + (j * 2 + 1) * 16 + 11, 13, C.mute, day)).join('')).join('');
+  const last = weeks.at(-1)?.contributionDays.at(-1)?.date;
+  const rows = [0, 1, 2, 3, 4, 5, 6].map((weekday) => '<g role="row">' + weeks.flatMap(({ contributionDays }, i) =>
+    contributionDays.filter(({ date }) => new Date(date).getUTCDay() === weekday).map(({ date, contributionCount, contributionLevel }) => {
+      const [x, y] = at(i);
+      return tile(x, y + weekday * 16, contributionLevel,
+        ` role="gridcell" tabindex="${date === last ? 0 : -1}" data-date="${esc(date)}" aria-label="${esc(`${contributions(contributionCount)} on ${date}`)}"`);
+    })).join('') + '</g>');
+  return `<p class="desc total"><b>${count(totalContributions)}</b> contributions in the last year</p>` +
+    `<svg class="cal" viewBox="0 0 ${gut + per * 16 - 3} ${bands * band - 14}" role="grid" aria-label="Contributions per day in the last year" aria-live="off">` +
+    `<g aria-hidden="true">${labels}</g>${rows.join('')}</svg>` +
+    `<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count.</p><p class="key">Less<svg viewBox="0 0 77 13">` +
+    (Object.keys(TILE) as Level[]).map((level, i) => tile(i * 16, 0, level)).join('') +
+    '</svg>More</p></div>';
+}
+
+const GRID_JS =
+  `{const cellOf=(el)=>el.getAttribute('role')==='gridcell'?el:null;` +
+  `const read=(cell)=>{panel.querySelector('.day').textContent=cell.getAttribute('aria-label')};` +
+  `panel.addEventListener('pointerover',(event)=>{const cell=cellOf(event.target);if(cell)read(cell)});` +
+  `panel.addEventListener('focusin',(event)=>{const cell=cellOf(event.target);if(!cell)return;` +
+  `panel.querySelector('[role="gridcell"][tabindex="0"]').tabIndex=-1;cell.tabIndex=0;read(cell)});` +
+  `const STEP={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1};` +
+  `panel.addEventListener('keydown',(event)=>{const cell=cellOf(event.target),step=STEP[event.key];if(!cell||event.altKey||event.ctrlKey||event.metaKey)return;` +
+  `if(event.key==='Home'||event.key==='End'){event.preventDefault();cell.parentNode[event.key==='Home'?'firstElementChild':'lastElementChild'].focus();return}` +
+  `if(!step)return;event.preventDefault();` +
+  `const day=new Date(cell.getAttribute('data-date'));if(Math.abs(step)===1&&day.getUTCDay()===(step>0?6:0))return;` +
+  `day.setUTCDate(day.getUTCDate()+step);panel.querySelector('[data-date="'+day.toISOString().slice(0,10)+'"]')?.focus()})}`;
+
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calendar: Data['calendar']) {
+  const rooms: Room[] = [
+    ...quests.map((q, i) => ({
+      id: `quest-${i + 1}`,
+      label: `Quest ${i + 1}`,
+      name: `Quest ${i + 1}: ${q ? q.name : 'locked'}`,
+      x: 1 + i * 8,
+      y: 1,
+      w: 7,
+      icon: (q ? [MARK, { '#': C.amber }] : [LOCK, { '#': C.line }]) as Room['icon'],
+      body: questBody(q),
+      dashed: !q,
+    })),
+    {
+      id: 'armory', label: 'Armory', name: 'Armory: inventory', x: 1, y: 12, w: 9,
+      icon: [CHEST, { '#': C.teal }],
+      body: heading(px(CHEST, { '#': C.teal }), 'Armory') +
+        `<p class="desc">${config.inventory.length} items</p><ul class="items">` +
+        config.inventory.map(({ name, rarity }) =>
+          `<li data-rarity="${esc(rarity)}">${px(JEWEL, { '#': RARITY[rarity].ink })}<span>${esc(name)}</span><span class="rarity">${esc(rarity)}</span></li>`,
+        ).join('') + '</ul>',
+    },
+    {
+      id: 'hall', label: 'Hall', name: 'Hall: about and connect', x: 12, y: 12, w: 9,
+      icon: [SCROLL, { '#': C.teal }],
+      body: heading(px(SCROLL, { '#': C.teal }), 'Hall') +
+        `<p>${esc(config.about)}</p><h3>Connect</h3><ul class="links">` +
+        config.connect.map((link) => {
+          const icon = ICONS[linkKey(link)];
+          return `<li><a href="${esc(link.url)}">${icon ? px(icon, { '#': C.teal }) : ''}` +
+            `<span><b>${esc(link.label)}</b>${esc(link.value)}</span></a></li>`;
+        }).join('') + '</ul>',
+    },
+    {
+      id: 'arena', label: 'Arena', name: 'Arena: contributions', x: 23, y: 12, w: 9,
+      icon: [FLAME, { a: C.amber, f: C.fg }],
+      body: heading(px(FLAME, { a: C.amber, f: C.fg }), 'Arena') +
+        calendarGrid(calendar) +
+        `<dl class="stats">` +
+        `<div><dt>Level</dt><dd>${stats.level} ${esc(config.class)}</dd></div>` +
+        `<div><dt>XP</dt><dd>${stats.xp} / ${stats.xpNext}</dd></div></dl>` +
+        `<svg class="xp" viewBox="0 0 79 3" aria-hidden="true">` +
+        Array.from({ length: 20 }, (_, i) =>
+          `<rect x="${i * 4}" width="3" height="3" fill="${i < Math.floor((stats.xp / stats.xpNext) * 20) ? C.teal : C.line}"/>`,
+        ).join('') + '</svg>' +
+        `<p class="desc">${stats.xpNext - stats.xp} XP to level ${stats.level + 1}</p>`,
+    },
+  ];
+  const doors = rooms.map((r) => r.x + Math.floor(r.w / 2));
+  const spots = rooms.map((r, i) => [doors[i], r.y + 3]);
+  const start = spots[rooms.findIndex((r) => r.id === 'hall')];
+  const map =
+    `<svg class="map" viewBox="0 0 ${33 * T} ${19 * T}" role="group" aria-label="Dungeon map" shape-rendering="crispEdges">` +
+    `<defs><pattern id="floor" width="${T}" height="${T}" patternUnits="userSpaceOnUse">` +
+    `<rect width="${T}" height="${T}" fill="${C.panel}"/><rect width="1" height="1" fill="${C.line}"/></pattern></defs>` +
+    `<g fill="url(#floor)"><rect x="${Math.min(...doors) * T}" y="${CORRIDOR * T}" width="${(Math.max(...doors) - Math.min(...doors) + 1) * T}" height="${T}"/>` +
+    rooms.map((r, i) => `<rect x="${doors[i] * T}" y="${(r.y < CORRIDOR ? r.y + ROOM_H : CORRIDOR + 1) * T}" width="${T}" height="${2 * T}"/>`).join('') +
+    '</g>' +
+    rooms.map((r, i) => {
+      const [x, y, w, h] = [r.x * T, r.y * T, r.w * T, ROOM_H * T];
+      const [rows, colors] = r.icon;
+      return `<g class="room" data-room="${r.id}" data-at="${spots[i].join(' ')}" role="button" tabindex="0" aria-label="${esc(r.name)}"${r.id === 'hall' ? ' aria-current="location"' : ''}>` +
+        `<rect class="ring" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}"/>` +
+        `<rect class="wall" x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#floor)"${r.dashed ? ' stroke-dasharray="4 3"' : ''}/>` +
+        pixels(rows, x + (w - rows[0].length * 2) / 2, y + 12, 2, colors) +
+        `<text x="${x + w / 2}" y="${y + h - 11}" text-anchor="middle">${esc(r.label.toUpperCase())}</text></g>`;
+    }).join('') +
+    `<g id="hero" transform="translate(${start[0] * T + 1} ${start[1] * T + 1})" aria-hidden="true" pointer-events="none">` +
+    `${pixels(HERO, 0, 0, 1, { a: C.amber, t: C.teal })}</g></svg>`;
+  const css =
+    `:root{${Object.entries(C).map(([k, v]) => `--${k}:${v}`).join(';')};color-scheme:dark}` +
+    `*{box-sizing:border-box}` +
+    `html{background:var(--bg);color:var(--fg);font:100%/1.6 ${FONT};scrollbar-color:var(--line) var(--bg);-webkit-text-size-adjust:100%}` +
+    `body{margin:0 auto;max-width:1120px;padding:clamp(20px,5vw,48px) clamp(16px,4vw,40px)}` +
+    `::selection{background:var(--amber);color:var(--bg)}` +
+    `a{color:var(--teal);text-underline-offset:3px}` +
+    `:focus-visible{outline:2px solid var(--amber);outline-offset:3px}` +
+    `header{margin-bottom:clamp(20px,4vw,32px)}` +
+    `h1{margin:0;font-size:clamp(1.6rem,5vw,2.6rem);line-height:1.15;letter-spacing:.08em;text-transform:uppercase;text-wrap:balance}` +
+    `.class{margin:10px 0 0;color:var(--amber);font-weight:700;letter-spacing:.2em;font-size:.85rem}` +
+    `.tagline,.hint,.desc,footer{color:var(--mute)}` +
+    `.tagline{margin:4px 0 0}` +
+    `.hint{margin:16px 0 0;font-size:.85rem}` +
+    `main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}` +
+    `@media (max-width:${STACK}px){main{grid-template-columns:minmax(0,1fr)}}` +
+    `@media (min-width:${STACK + 1}px){.map{position:sticky;top:20px}}` +
+    `.map{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}` +
+    `.room{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}` +
+    `.room .wall{stroke:var(--line);stroke-width:2}` +
+    `.room text{fill:var(--mute);font:700 10px ${FONT};letter-spacing:1px;pointer-events:none;user-select:none}` +
+    `.room .ring{fill:none;stroke:var(--amber);stroke-width:2;visibility:hidden}` +
+    `.room:hover .wall{stroke:var(--mute)}.room:hover text{fill:var(--fg)}` +
+    `.room[aria-current=location] .wall{stroke:var(--teal)}.room[aria-current=location] text{fill:var(--teal)}` +
+    `.room:focus-visible .ring{visibility:visible}` +
+    `.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:clamp(18px,3vw,26px);overflow-wrap:anywhere;scroll-margin-top:16px}` +
+    `.panel>:first-child{margin-top:0}.panel>:last-child{margin-bottom:0}` +
+    `.px{height:1em;width:auto;flex:none}` +
+    `h2{display:flex;gap:12px;align-items:center;margin:0 0 12px;font-size:1.25rem;line-height:1.3}` +
+    `h2 .px{height:1.2em}` +
+    `h3{margin:24px 0 10px;color:var(--amber);font-size:.8rem;letter-spacing:.2em;text-transform:uppercase}` +
+    `.panel p{margin:0 0 16px}` +
+    `ul{list-style:none;margin:0;padding:0}` +
+    `.meta{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin:0 0 20px;padding-top:16px;border-top:1px solid var(--line);color:var(--mute)}` +
+    `.meta li{display:flex;gap:8px;align-items:center}` +
+    `.lang{width:.6em;height:.6em;background:var(--teal)}` +
+    `.status{padding:2px 8px;border:1px solid var(--mute);border-radius:3px;font-size:.75rem;letter-spacing:.15em}` +
+    `.status.live{border-color:var(--teal);color:var(--teal)}` +
+    `.go{font-weight:700}` +
+    `.go .px{height:.7em;margin-left:8px}.nw{white-space:nowrap}` +
+    `.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}` +
+    `.items li{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:8px 12px;background:var(--bg);border:1px solid var(--edge);border-radius:4px}` +
+    `.items .px{grid-row:span 2;height:.9em}` +
+    `.items span:not(.rarity){font-weight:700}` +
+    `.rarity{color:var(--ink);font-size:.7rem;letter-spacing:.15em}` +
+    Object.entries(RARITY).map(([rarity, { ink, edge }]) => `[data-rarity=${rarity}]{--ink:${ink};--edge:${edge}}`).join('') +
+    `.links{display:grid;gap:8px}` +
+    `.links a{display:flex;gap:14px;align-items:center;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--fg);text-decoration:none}` +
+    `.links a:hover{border-color:var(--teal)}` +
+    `.links .px{height:1.3em}` +
+    `.links b{display:block;color:var(--amber);font-size:.75rem;letter-spacing:.15em;text-transform:uppercase}` +
+    `.total{text-wrap:balance}.total b{color:var(--fg)}` +
+    `.cal{display:block;width:100%;height:auto}` +
+    `.cal [role=gridcell]{outline:none;stroke-width:2px;vector-effect:non-scaling-stroke;-webkit-tap-highlight-color:transparent}` +
+    `.cal [role=gridcell]:hover{stroke:var(--mute)}` +
+    `.cal [role=gridcell]:focus-visible{stroke:var(--amber)}.cal [fill="${C.amber}"]:focus-visible{stroke:var(--fg)}` +
+    `.cal-foot{display:flex;flex-wrap:wrap-reverse;justify-content:space-between;gap:4px 16px;margin:10px 0 20px;font-size:.85rem}` +
+    `.cal-foot p{margin:0}.key{display:flex;gap:6px;align-items:center;color:var(--mute)}.key svg{height:.8em;width:auto}` +
+    `.stats{margin:0 0 16px;border-top:1px solid var(--line)}.stats div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}` +
+    `.stats dt{color:var(--mute);flex:none}.stats dd{margin:0;font-weight:700;text-align:end}` +
+    `.xp{display:block;width:100%;height:auto;margin:0 0 8px}` +
+    `footer{margin-top:clamp(28px,5vw,48px);font-size:.85rem}`;
+  const script =
+    `const panel=document.getElementById('panel');const rooms=[...document.querySelectorAll('.room')];const hero=document.getElementById('hero');` +
+    `const stacked=matchMedia('(max-width: ${STACK}px)');const still=matchMedia('(prefers-reduced-motion: reduce)');` +
+    `const walk=${walk};let at=${JSON.stringify(start)};let busy=false;` +
+    `const place=([x,y])=>hero.setAttribute('transform','translate('+(x*${T}+1)+' '+(y*${T}+1)+')');` +
+    `const show=(room)=>{for(const r of rooms){if(r===room)r.setAttribute('aria-current','location');else r.removeAttribute('aria-current')}` +
+    `panel.replaceChildren(document.getElementById('room-'+room.dataset.room).content.cloneNode(true));` +
+    `if(stacked.matches)panel.scrollIntoView()};` +
+    `const go=(steps,room,ms)=>{if(!steps.length){busy=false;return show(room)}place(steps.shift());setTimeout(()=>go(steps,room,ms),ms)};` +
+    `const open=(room)=>{if(busy)return;const to=room.dataset.at.split(' ').map(Number);const steps=walk(at,to,${CORRIDOR});at=to;` +
+    `if(still.matches){place(to);show(room)}else{busy=true;go(steps,room,Math.min(60,400/steps.length))}};` +
+    `for(const room of rooms){room.addEventListener('click',()=>open(room));` +
+    `room.addEventListener('keydown',(event)=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();open(room)})}`;
+  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+    `<title>${esc(config.name)} · Dungeon map</title>\n` +
+    `<meta name="description" content="${esc(`${config.name}, ${config.class}. ${config.tagline}.`)}">\n` +
+    `<meta name="theme-color" content="${C.bg}">\n<style>${css}</style>\n</head>\n<body>\n` +
+    `<header><h1>${esc(config.name)}</h1><p class="class">LV.${stats.level} ${esc(config.class.toUpperCase())}</p>` +
+    `<p class="tagline">${esc(config.tagline)}</p><p class="hint">Pick a room on the map to explore it.</p></header>\n` +
+    `<main>${map}\n<section id="panel" class="panel" aria-live="polite">${rooms.find((r) => r.id === 'hall')?.body}</section></main>\n` +
+    rooms.map((r) => `<template id="room-${r.id}">${r.body}</template>`).join('\n') + '\n' +
+    `<footer><p>${FOOTER} <a href="https://github.com/${LOGIN}">Back to github.com/${LOGIN}</a></p></footer>\n` +
+    `<script>${script}${GRID_JS}</script>\n</body>\n</html>\n`;
+}
+
 const tag = ({ file, svg, alt, width, href }: Image) => {
   const img = `<img src="assets/${file}?v=${hash(svg)}" width="${width}" alt="${esc(alt)}">`;
   return href ? `<a href="${esc(href)}">${img}</a>` : img;
@@ -308,20 +553,22 @@ export function render(data: Data, config: Config) {
   }
   const fill = data.recent.filter((repo) => !repo.isFork && repo.name !== LOGIN);
   const picked = [...new Map([...data.pinned, ...fill].map((repo) => [repo.url, repo])).values()].slice(0, 4);
-  const quests = [0, 1, 2, 3].map((i) => questImage(picked[i], data.now, `quest-${i + 1}.svg`));
+  const slots = [0, 1, 2, 3].map((i) => picked[i] && questOf(picked[i], data.now));
+  const quests = slots.map((q, i) => questImage(q, `quest-${i + 1}.svg`));
   const rows: Image[][] = [
     [{
       file: 'header.svg',
       svg: header(stats, config),
       alt: `${config.name}, level ${stats.level} ${config.class}. ${config.tagline}. XP ${stats.xp} of ${stats.xpNext} to level ${stats.level + 1}.`,
       width: '100%',
+      href: PAGE_URL,
     }],
     [{
       file: 'dungeon.svg',
       svg: dungeon(data.calendar),
-      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens ${new URL(MAP_URL).host}.`,
+      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens the interactive dungeon map at ${PAGE_NAME}.`,
       width: '100%',
-      href: MAP_URL,
+      href: PAGE_URL,
     }],
     [{
       file: 'inventory.svg',
@@ -333,7 +580,7 @@ export function render(data: Data, config: Config) {
     quests.slice(2),
     [{ file: 'about.svg', svg: about(config), alt: `About ${config.name}: ${config.about}`, width: '100%' }],
     config.connect.map((link) => {
-      const key = link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const key = linkKey(link);
       return { file: `connect-${key}.svg`, svg: connect(link, key, valueSize), alt: `${link.label}: ${link.value}`, width: '25%', href: link.url };
     }),
     [{ file: 'footer.svg', svg: footer(), alt: FOOTER, width: '100%' }],
@@ -342,5 +589,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
+    page: page(config, stats, slots, data.calendar),
   };
 }

@@ -4,12 +4,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render } from './render.ts';
+import { runInNewContext } from 'node:vm';
+import { render, walk } from './render.ts';
 
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const config = load('config.json');
 const data = load('fixture.json');
-const { svgs, readme } = render(data, config);
+const { svgs, readme, page } = render(data, config);
 
 const images = [...readme.matchAll(/<img src="assets\/([\w-]+\.svg)\?v=[0-9a-f]{8}" width="[\d%]+" alt="([^"]+)">/g)]
   .map(([, file, alt]) => ({ file, alt }));
@@ -165,8 +166,13 @@ test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
   for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
 });
 
-test('peta dungeon di README mengarah ke https://erlangga.web.id', () => {
-  assert.match(readme, /<a href="https:\/\/erlangga\.web\.id"><img src="assets\/dungeon\.svg\?v=[0-9a-f]{8}"/);
+test('header dan peta dungeon di README mengarah ke halaman Pages, alt dan label dungeon menyebut tujuannya', () => {
+  for (const file of ['header', 'dungeon']) {
+    assert.match(readme, new RegExp(`<a href="https://erlangga15\\.github\\.io/Erlangga15/"><img src="assets/${file}\\.svg\\?v=[0-9a-f]{8}"`), file);
+  }
+  assert.match(images[1].alt, /Opens the interactive dungeon map at erlangga15\.github\.io\/Erlangga15\.$/);
+  assert.match(svgs['dungeon.svg'], />erlangga15\.github\.io\/Erlangga15</);
+  assert.ok(!svgs['dungeon.svg'].includes('erlangga.web.id'));
 });
 
 test('inventory menggambar setiap item config beserta rarity-nya', () => {
@@ -261,10 +267,12 @@ const runMain = (args: string[], env: Record<string, string>, preload = '', setu
   return { dir, run };
 };
 
-test('node main.ts --fixture menulis semua SVG ke assets/ dan README.md dari fixture', () => {
+test('node main.ts --fixture menulis semua SVG ke assets/, README.md dan site/index.html dari fixture; site/ di-.gitignore', () => {
   const { dir, run } = runMain(['--fixture'], {});
   try {
     assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(join(dir, 'site', 'index.html'), 'utf8'), page);
+    assert.ok(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').split('\n').includes('site/'));
     assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), readme);
     assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
     for (const [file, svg] of Object.entries(svgs)) assert.equal(readFileSync(join(dir, 'assets', file), 'utf8'), svg, file);
@@ -302,12 +310,23 @@ test('render gagal membiarkan assets/ dan README.md lama utuh', () => {
 
 const workflow = readFileSync(new URL('../.github/workflows/profile.yml', import.meta.url), 'utf8');
 
-test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents: write', () => {
+test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents, pages dan id-token write', () => {
   for (const value of ['0 */6 * * *', 'workflow_dispatch', 'generator/**', 'secrets.PROFILE_TOKEN || github.token']) {
     assert.ok(workflow.includes(value), value);
   }
   assert.equal(workflow.match(/permissions:/g)?.length, 1);
-  assert.equal(workflow.match(/^ +\w+: (?:write|read|none)$/gm)?.join(), '  contents: write');
+  assert.equal(workflow.match(/^ +[\w-]+: (?:write|read|none)$/gm)?.join(), '  contents: write,  pages: write,  id-token: write');
+});
+
+test('workflow: setiap run membangun site/ lalu mengunggah dan men-deploy-nya ke GitHub Pages lewat environment github-pages', () => {
+  assert.doesNotMatch(workflow, /^\s+(?:-\s+)?if:/m);
+  const order = ['node generator/main.ts', 'name: Commit changes', 'actions/upload-pages-artifact@v5', 'actions/deploy-pages@v5'];
+  const at = order.map((value) => workflow.indexOf(value));
+  assert.ok(at.every((i) => i > 0), order.filter((_, i) => at[i] < 0).join());
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  assert.match(workflow, /upload-pages-artifact@v5\n\s+with:\n\s+path: site\/?\n/);
+  assert.match(workflow, /environment:\n\s+name: github-pages\n\s+url: \$\{\{ steps\.deployment\.outputs\.page_url \}\}/);
+  assert.match(workflow, /id: deployment\n\s+uses: actions\/deploy-pages@v5/);
 });
 
 test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak saat push', () => {
@@ -342,6 +361,7 @@ test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat as
     writeFileSync(join(work, 'assets', 'header.svg'), 'a');
     writeFileSync(join(work, 'assets', 'connect-old.svg'), 'old');
     writeFileSync(join(work, 'README.md'), 'r');
+    writeFileSync(join(work, '.gitignore'), 'site/\n');
     git(work, 'add', '-A');
     git(work, 'commit', '-qm', 'init');
     git(work, 'push', '-q', '-u', 'origin', 'HEAD');
@@ -355,11 +375,14 @@ test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat as
 
     writeFileSync(join(work, 'assets', 'header.svg'), 'b');
     rmSync(join(work, 'assets', 'connect-old.svg'));
+    mkdirSync(join(work, 'site'));
+    writeFileSync(join(work, 'site', 'index.html'), 'page');
+    writeFileSync(join(work, 'stray.txt'), 'x');
     const changed = step();
     assert.equal(changed.status, 0, changed.stderr);
     assert.notEqual(remoteHead(), before);
     assert.equal(git(dir, '--git-dir=remote.git', 'log', '-1', '--format=%an'), 'github-actions[bot]');
-    assert.equal(git(dir, '--git-dir=remote.git', 'ls-tree', '-r', '--name-only', 'HEAD'), 'README.md\nassets/header.svg');
+    assert.equal(git(dir, '--git-dir=remote.git', 'ls-tree', '-r', '--name-only', 'HEAD'), '.gitignore\nREADME.md\nassets/header.svg');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -385,4 +408,359 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
       rmSync(dir, { recursive: true, force: true });
     }
   }
+});
+
+const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+const roomsOf = (html: string) => [...html.matchAll(/<g [^>]*class="room"[^>]*>/g)].map(([tag]) => attrsOf(tag));
+const panelOf = (html: string, room: string) => html.match(new RegExp(`<template id="room-${room}">([\\s\\S]*?)</template>`))?.[1] ?? '';
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hall terbuka di panel aria-live saat dimuat', () => {
+  const rooms = roomsOf(page);
+  assert.deepEqual(rooms.map((room) => room['aria-label']), [
+    'Quest 1: HexaDash-Template',
+    'Quest 2: PortfolioWebsite-ReactVite',
+    'Quest 3: DTI-FrontEndDevelopment',
+    'Quest 4: DTI-Java-Git',
+    'Armory: inventory',
+    'Hall: about and connect',
+    'Arena: contributions',
+  ]);
+  for (const room of rooms) {
+    assert.equal(room.role, 'button', room['aria-label']);
+    assert.equal(room.tabindex, '0', room['aria-label']);
+    assert.ok(panelOf(page, room['data-room']), `panel ${room['data-room']}`);
+  }
+  assert.deepEqual(rooms.filter((room) => room['aria-current'] === 'location').map((room) => room['data-room']), ['hall']);
+  const [section, content] = page.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/) ?? [];
+  assert.equal(attrsOf(section)['aria-live'], 'polite');
+  assert.equal(content, panelOf(page, 'hall'));
+});
+
+test('panel quest memuat nama, deskripsi, bahasa, bintang, status dan link repo; slot kosong jadi Locked quest tanpa link', () => {
+  assert.match(textOf(panelOf(page, 'quest-1')), /HexaDash-Template.*No description.*TypeScript.*0 stars.*SELESAI/);
+  const out = render({ ...data, pinned: [repo('Starry', { stargazerCount: 1234 })], recent: [] }, config).page;
+  const starry = panelOf(out, 'quest-1');
+  assert.match(textOf(starry), /Starry.*Starry description.*TypeScript.*1,234 stars.*BERJALAN/);
+  assert.match(starry, /<a [^>]*href="https:\/\/github\.com\/Erlangga15\/Starry"[^>]*>Open Starry on <span class="nw">GitHub<svg [\s\S]*?<\/svg><\/span><\/a>/);
+  assert.match(starry, /<li [^>]*lang="id"[^>]*>BERJALAN<\/li>/);
+  assert.match(panelOf(page, 'quest-1'), /<li [^>]*lang="id"[^>]*>SELESAI<\/li>/);
+  const locked = panelOf(out, 'quest-2');
+  assert.match(textOf(locked), /Locked quest/);
+  assert.doesNotMatch(locked, /<a |BERJALAN|SELESAI/);
+  assert.equal(roomsOf(out)[1]['aria-label'], 'Quest 2: locked');
+});
+
+type Day = { date: string; contributionCount: number; contributionLevel: string };
+const days: Day[] = data.calendar.weeks.flatMap((week: { contributionDays: Day[] }) => week.contributionDays);
+const cellsOf = (html: string) => [...html.matchAll(/<rect [^>]*role="gridcell"[^>]*>/g)].map(([tag]) => attrsOf(tag));
+const dateOf = (cell: Record<string, string>) => cell['aria-label'].split(' on ')[1];
+
+test('panel Arena menggambar grid setahun: 7 baris hari × kolom minggu, satu petak per hari bertanggal dan berjumlah, plus total setahun', () => {
+  const arena = panelOf(page, 'arena');
+  assert.match(arena, /<svg [^>]*role="grid"[^>]*aria-label="[^"]+" aria-live="off"/, '369 label petak tidak boleh ikut diumumkan panel aria-live');
+  const rows = [...arena.matchAll(/<g role="row">([\s\S]*?)<\/g>/g)].map(([, row]) => cellsOf(row));
+  assert.equal(rows.length, 7);
+  rows.forEach((row, weekday) => row.forEach((cell) => assert.equal(new Date(dateOf(cell)).getUTCDay(), weekday, dateOf(cell))));
+  const cells = new Map(rows.flat().map((cell) => [dateOf(cell), cell]));
+  assert.equal(cells.size, days.length);
+  assert.ok(days.some((day) => day.contributionCount === 1) && days.some((day) => day.contributionCount > 1));
+  const tiles = [...(svgs['dungeon.svg'].match(/<g id="days"[^>]*>(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect [^>]*?(fill="[^"]+"[^>]*?)\/>/g)].map(([, style]) => style);
+  const columns = data.calendar.weeks.map((week: { contributionDays: Day[] }) => [...new Set(week.contributionDays.map((day) => {
+    const cell = cells.get(day.date)!;
+    assert.equal(cell['aria-label'], `${day.contributionCount} contribution${day.contributionCount === 1 ? '' : 's'} on ${day.date}`);
+    const style = `fill="${cell.fill}"${cell['fill-opacity'] ? ` fill-opacity="${cell['fill-opacity']}"` : ''}`;
+    assert.equal(style, tiles[days.indexOf(day)], `${day.date} beda warna dengan README`);
+    return `${cell.x},${Number(cell.y) - new Date(day.date).getUTCDay() * 16}`;
+  }))]);
+  for (const column of columns) assert.equal(column.length, 1, `satu minggu harus satu kolom: ${column}`);
+  assert.equal(new Set(columns.flat()).size, data.calendar.weeks.length);
+  assert.match(textOf(arena), /2,233 contributions in the last year/);
+});
+
+test('jumlah per hari tidak mengubah README.md maupun assets', () => {
+  const other = structuredClone(data);
+  for (const week of other.calendar.weeks) for (const day of week.contributionDays) day.contributionCount += 1000;
+  const out = render(other, config);
+  assert.notEqual(out.page, page);
+  assert.equal(out.readme, readme);
+  assert.deepEqual(out.svgs, svgs);
+});
+
+test('petak dan legenda dungeon tetap <rect> 13×13 rx 2 tanpa atribut grid halaman', () => {
+  const rects = (svgs['dungeon.svg'].match(/<g id="(?:days|legend)"[^>]*>.*?<\/g>/g) ?? []).join('').match(/<rect [^>]*\/>/g) ?? [];
+  assert.equal(rects.length, days.length + 5);
+  for (const rect of rects) assert.match(rect, /^<rect x="\d+" y="\d+" width="13" height="13" rx="2" fill="#[0-9a-f]{6}"( fill-opacity="0\.[36]")?\/>$/);
+});
+
+test('query GraphQL meminta contributionCount per hari', () => {
+  const { dir, run } = runMain([], { PROFILE_TOKEN: 't' }, `globalThis.fetch=async(url,init)=>{console.error(init.body);return new Response('down',{status:503})}`);
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(run.stderr, /contributionDays \{ date contributionCount contributionLevel \}/);
+});
+
+test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
+  const armory = textOf(panelOf(page, 'armory'));
+  assert.match(armory, /10 items/);
+  assert.ok(armory.includes(config.inventory.map((item: { name: string; rarity: string }) => `${item.name} ${item.rarity}`).join(' ')), armory);
+  const hall = panelOf(page, 'hall');
+  assert.ok(textOf(hall).includes(config.about));
+  assert.deepEqual([...hall.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href), config.connect.map((link: { url: string }) => link.url));
+  for (const { value } of config.connect) assert.ok(textOf(hall).includes(value), value);
+  const arena = textOf(panelOf(page, 'arena'));
+  assert.match(arena, /2,233/);
+  assert.match(arena, /Level 6\b/);
+  assert.match(arena, /XP 76 \/ 500/);
+});
+
+test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
+  const nasty = `Tom & <Jerry> "say" 'hi'`;
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+    ...config,
+    inventory: [{ name: nasty, rarity: 'RARE' }],
+    name: nasty,
+    class: nasty,
+    tagline: nasty,
+    about: nasty,
+    connect: config.connect.map((link: object) => ({ ...link, label: nasty, value: nasty })),
+  }).page;
+  const markup = out.replace(/<script>[\s\S]*?<\/script>/, '');
+  assert.doesNotMatch(markup, /<Jerry>|"say"|'hi'|&(?!#\d+;)/);
+  const safe = 'Tom &#38; &#60;Jerry&#62; &#34;say&#34; &#39;hi&#39;';
+  assert.ok(out.match(/<title>(.*?)<\/title>/)?.[1].includes(safe));
+  for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
+});
+
+const runPage = (html: string, width: number, reduce = false) => {
+  const hero = {
+    moves: [] as string[],
+    setAttribute(key: string, value: string) { if (key === 'transform' && this.moves.at(-1) !== value) this.moves.push(value); },
+  };
+  const panel = {
+    html: html.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/)?.[1],
+    scrolls: [] as unknown[][],
+    switchedAt: [] as number[],
+    replaceChildren(node: string) { this.html = node; this.switchedAt.push(hero.moves.length); },
+    scrollIntoView(...args: unknown[]) { this.scrolls.push(args); },
+    on: {} as Record<string, (event: object) => void>,
+    addEventListener(type: string, handler: (event: object) => void) { this.on[type] = handler; },
+    nodes: [] as { matches: (selector: string) => boolean }[],
+    querySelector(selector: string) { return this.nodes.find((node) => node.matches(selector)) ?? null; },
+  };
+  const timers: { fn: () => void; ms: number }[] = [];
+  const delays: number[] = [];
+  const run = () => {
+    for (let timer = timers.shift(); timer; timer = timers.shift()) {
+      delays.push(timer.ms);
+      timer.fn();
+    }
+  };
+  const rooms = roomsOf(html).map((attrs) => {
+    const handlers: Record<string, (event?: object) => void> = {};
+    const current = new Map(attrs['aria-current'] ? [['aria-current', attrs['aria-current']]] : []);
+    return {
+      dataset: { room: attrs['data-room'], at: attrs['data-at'] },
+      setAttribute: (key: string, value: string) => current.set(key, value),
+      removeAttribute: (key: string) => current.delete(key),
+      getAttribute: (key: string) => current.get(key) ?? null,
+      addEventListener: (type: string, handler: (event?: object) => void) => { handlers[type] = handler; },
+      fire: (type: string, event: object = {}) => handlers[type]?.(event),
+    };
+  });
+  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '', {
+    document: {
+      querySelectorAll: (selector: string) => (selector === '.room' ? rooms : []),
+      getElementById: (id: string) =>
+        id === 'panel' ? panel : id === 'hero' ? hero : { content: { cloneNode: (deep: boolean) => (deep ? panelOf(html, id.replace(/^room-/, '')) : '') } },
+    },
+    matchMedia: (query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? reduce : Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? -1) >= width,
+    }),
+    setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
+  });
+  const room = (id: string) => rooms.find((r) => r.dataset.room === id)!;
+  const opened = () => rooms.filter((r) => r.getAttribute('aria-current') === 'location').map((r) => r.dataset.room);
+  return { panel, room, opened, hero, timers, delays, run };
+};
+
+const spotOf = (id: string) => roomsOf(page).find((room) => room['data-room'] === id)?.['data-at'].split(' ').map(Number) ?? [];
+
+test('jalur karakter: setiap langkah bergeser tepat satu tile pada satu sumbu lewat koridor dan berakhir di ruang tujuan', () => {
+  assert.deepEqual(walk([4, 4], [5, 15], 9), [[4, 5], [4, 6], [4, 7], [4, 8], [4, 9], [5, 9], [5, 10], [5, 11], [5, 12], [5, 13], [5, 14], [5, 15]]);
+  assert.deepEqual(walk([16, 15], [16, 15], 9), []);
+  const spots = roomsOf(page).map((room) => room['data-at'].split(' ').map(Number));
+  assert.equal(new Set(spots.map(String)).size, 7);
+  for (const from of spots) {
+    for (const to of spots.filter((spot) => spot !== from)) {
+      const steps = walk(from, to, 9);
+      const name = `${from} → ${to}`;
+      assert.deepEqual(steps.at(-1), to, name);
+      steps.reduce((prev, tile) => {
+        assert.equal(Math.abs(tile[0] - prev[0]) + Math.abs(tile[1] - prev[1]), 1, `${name}: ${prev} → ${tile}`);
+        return tile;
+      }, from);
+      for (const [x, y] of steps) assert.ok(y === 9 || x === from[0] || x === to[0], `${name}: ${x},${y} di luar koridor`);
+    }
+  }
+});
+
+test('karakter sprite 8×8 teal dan amber berdiri di Hall saat halaman dimuat, di atas ruang dan tidak menangkap klik', () => {
+  const map = page.match(/<svg class="map"[\s\S]*?<\/svg>(?=\n<section)/)?.[0] ?? '';
+  const [, attrs, sprite] = map.match(/<g ([^>]*id="hero"[^>]*)>(.*?)<\/g><\/svg>$/) ?? [];
+  assert.ok(attrs, 'hero bukan elemen terakhir di peta');
+  const hero = attrsOf(attrs);
+  assert.equal(hero['aria-hidden'], 'true');
+  assert.equal(hero['pointer-events'], 'none');
+  const [x, y] = hero.transform.match(/^translate\((\d+) (\d+)\)$/)?.slice(1).map(Number) ?? [];
+  const [wx, wy, ww, wh] = map.match(/data-room="hall"[^>]*>.*?class="wall" x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/)?.slice(1).map(Number) ?? [];
+  assert.ok(x >= wx && x + 8 <= wx + ww && y >= wy && y + 8 <= wy + wh, `hero ${x},${y} di luar Hall ${wx},${wy}`);
+  assert.deepEqual(spotOf('hall').map((tile) => tile * 10 + 1), [x, y]);
+  const pixels = [...sprite.matchAll(/<rect x="(\d+)" y="(\d+)" width="1" height="1" fill="(#\w+)"\/>/g)];
+  assert.equal(pixels.length, sprite.match(/<rect /g)?.length);
+  assert.deepEqual([...new Set(pixels.map(([, , , fill]) => fill))].sort(), ['#3ec9b4', '#f4a63a']);
+  for (const axis of [1, 2]) {
+    const values = pixels.map((p) => Number(p[axis]));
+    assert.deepEqual([Math.min(...values), Math.max(...values)], [0, 7], `sumbu ${axis}`);
+  }
+});
+
+test('memilih ruang: karakter berjalan per tile ±400 ms (≤ 60 ms per langkah), panel berganti saat sampai, klik selama berjalan diabaikan', () => {
+  const view = runPage(page, 1280);
+  view.room('quest-1').fire('click');
+  assert.equal(view.panel.html, panelOf(page, 'hall'));
+  view.room('arena').fire('click');
+  view.room('armory').fire('keydown', { key: 'Enter', preventDefault() {} });
+  view.run();
+  const path = walk(spotOf('hall'), spotOf('quest-1'), 9);
+  assert.deepEqual(view.hero.moves, path.map(([x, y]) => `translate(${x * 10 + 1} ${y * 10 + 1})`));
+  assert.deepEqual(view.panel.switchedAt, [path.length]);
+  assert.equal(view.panel.html, panelOf(page, 'quest-1'));
+  assert.deepEqual(view.opened(), ['quest-1']);
+  assert.ok(view.delays.every((ms) => ms > 0 && ms <= 60), String(view.delays));
+  const total = view.delays.reduce((a, b) => a + b, 0);
+  assert.ok(total >= 350 && total <= 450, `${total} ms`);
+  view.room('arena').fire('click');
+  view.run();
+  assert.equal(view.hero.moves.at(-1), 'translate(271 151)');
+  assert.deepEqual(view.opened(), ['arena']);
+});
+
+test('dengan prefers-reduced-motion: reduce karakter langsung berada di ruang tujuan tanpa langkah antara', () => {
+  const view = runPage(page, 1280, true);
+  view.room('quest-4').fire('click');
+  assert.deepEqual(view.hero.moves, ['translate(281 41)']);
+  assert.deepEqual(view.timers, []);
+  assert.equal(view.panel.html, panelOf(page, 'quest-4'));
+  assert.deepEqual(view.opened(), ['quest-4']);
+});
+
+test('klik, Enter dan Space pada ruang mengganti isi panel aria-live dan menandai ruang itu; tombol lain tidak', () => {
+  const { panel, room, opened, run } = runPage(page, 1280);
+  for (const id of ['quest-1', 'quest-2', 'quest-3', 'quest-4', 'armory', 'arena', 'hall']) {
+    room(id).fire('click');
+    run();
+    assert.equal(panel.html, panelOf(page, id), id);
+    assert.deepEqual(opened(), [id]);
+  }
+  for (const [key, id] of [['Enter', 'armory'], [' ', 'quest-3']]) {
+    let prevented = false;
+    room(id).fire('keydown', { key, preventDefault: () => { prevented = true; } });
+    run();
+    assert.equal(panel.html, panelOf(page, id), JSON.stringify(key));
+    assert.deepEqual(opened(), [id]);
+    assert.ok(prevented, `${JSON.stringify(key)} tidak men-scroll halaman`);
+  }
+  for (const key of ['a', 'Tab', 'Escape']) room('arena').fire('keydown', { key, preventDefault: () => assert.fail(key) });
+  assert.equal(panel.html, panelOf(page, 'quest-3'));
+  assert.deepEqual(opened(), ['quest-3']);
+});
+
+test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; di 1280 px tidak men-scroll', () => {
+  const phone = runPage(page, 390);
+  phone.room('armory').fire('click');
+  phone.run();
+  phone.room('arena').fire('keydown', { key: 'Enter', preventDefault() {} });
+  phone.run();
+  assert.equal(phone.panel.scrolls.length, 2);
+  for (const args of phone.panel.scrolls) assert.ok(!args.some((arg) => (arg as { behavior?: string })?.behavior === 'smooth'), JSON.stringify(args));
+  assert.doesNotMatch(page, /scroll-behavior\s*:\s*smooth/);
+  const desktop = runPage(page, 1280);
+  desktop.room('armory').fire('click');
+  desktop.run();
+  assert.deepEqual(desktop.panel.scrolls, []);
+});
+
+test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tanggalnya; hanya satu petak di urutan Tab', () => {
+  const { panel } = runPage(page, 1280);
+  panel.html = panelOf(page, 'arena');
+  assert.match(panel.html, /<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count\.<\/p>/);
+  const readout = { textContent: '', matches: (selector: string) => selector === '.day' };
+  type Cell = { tabIndex: number; parentNode: { firstElementChild?: Cell; lastElementChild?: Cell }; getAttribute(key: string): string | null; matches(selector: string): boolean; focus(): void };
+  const cells = [...panel.html.matchAll(/<g role="row">([\s\S]*?)<\/g>/g)].flatMap(([, row]) => {
+    const parentNode: Cell['parentNode'] = {};
+    const children = cellsOf(row).map((attrs): Cell => ({
+      tabIndex: Number(attrs.tabindex),
+      parentNode,
+      getAttribute(key) { return key === 'tabindex' ? String(this.tabIndex) : attrs[key] ?? null; },
+      matches(selector) { return [...selector.matchAll(/\[([\w-]+)="?([^"\]]*)"?\]/g)].every(([, key, value]) => this.getAttribute(key) === value); },
+      focus() { panel.on.focusin({ target: this }); },
+    }));
+    Object.assign(parentNode, { firstElementChild: children[0], lastElementChild: children.at(-1) });
+    return children;
+  });
+  panel.nodes = [readout, ...cells];
+  const on = (date: string) => cells.find((cell) => cell.getAttribute('aria-label')!.endsWith(` on ${date}`))!;
+  const tabbable = () => cells.filter((cell) => cell.tabIndex === 0).map((cell) => cell.getAttribute('aria-label'));
+  assert.deepEqual(tabbable(), ['0 contributions on 2026-12-10']);
+
+  panel.on.pointerover({ target: on('2026-01-01') });
+  assert.equal(readout.textContent, '3 contributions on 2026-01-01');
+  panel.on.pointerover({ target: { getAttribute: () => null } });
+  assert.equal(readout.textContent, '3 contributions on 2026-01-01');
+
+  on('2026-01-01').focus();
+  assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01']);
+  const press = (key: string, mods = {}) => {
+    let prevented = false;
+    panel.on.keydown({ key, ...mods, target: cells.find((cell) => cell.tabIndex === 0), preventDefault: () => { prevented = true; } });
+    return prevented;
+  };
+  for (const [key, mod] of [['ArrowLeft', 'altKey'], ['ArrowRight', 'metaKey'], ['Home', 'ctrlKey'], ['End', 'ctrlKey']]) {
+    assert.ok(!press(key, { [mod]: true }), `${mod}+${key} milik browser`);
+    assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01'], `${mod}+${key}`);
+  }
+  assert.ok(press('ArrowRight', { shiftKey: true }), 'Shift tetap menggerakkan grid');
+  assert.equal(dateOf({ 'aria-label': readout.textContent }), '2026-01-08', 'Shift+ArrowRight');
+  on('2026-01-01').focus();
+  for (const [key, date] of [['ArrowRight', '2026-01-08'], ['ArrowDown', '2026-01-09'], ['ArrowUp', '2026-01-08'], ['ArrowLeft', '2026-01-01']]) {
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, key);
+    assert.deepEqual(tabbable(), [readout.textContent], key);
+  }
+  on('2025-12-07').focus();
+  assert.ok(press('ArrowLeft'));
+  assert.ok(press('ArrowUp'));
+  assert.equal(readout.textContent, '9 contributions on 2025-12-07');
+  for (const [date, key] of [['2026-01-03', 'ArrowDown'], ['2026-01-04', 'ArrowUp']]) {
+    on(date).focus();
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} tidak keluar dari kolom minggu ${date}`);
+  }
+  on('2026-06-10').focus();
+  for (const [key, date] of [['Home', '2025-12-10'], ['End', '2026-12-09']]) {
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} ke petak ${key === 'Home' ? 'pertama' : 'terakhir'} baris Rabu`);
+  }
+  assert.ok(!press('a'));
+});
+
+test('halaman hanya memakai warna palet Senja', () => {
+  const colors = page.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+  assert.ok(colors.length >= 7);
+  for (const color of colors) assert.ok(PALETTE.includes(color), color);
+  assert.doesNotMatch(page, /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/);
+});
+
+test('ukuran huruf dasar halaman mengikuti setelan browser, tidak dikunci px', () => {
+  assert.match(page, /html\{[^}]*font:100%\/1\.6 /);
 });
