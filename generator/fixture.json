@@ -67,5 +67,266 @@
     {"name":"PortfolioWebsite-ReactVite","url":"https://github.com/Erlangga15/PortfolioWebsite-ReactVite","description":"PortfolioWebsite-LandingPage","primaryLanguage":{"name":"TypeScript"},"stargazerCount":0,"pushedAt":"2024-10-07T02:21:55Z","isFork":false},
     {"name":"DTI-FrontEndDevelopment","url":"https://github.com/Erlangga15/DTI-FrontEndDevelopment","description":"FrontEndDevelopment","primaryLanguage":{"name":"HTML"},"stargazerCount":0,"pushedAt":"2024-09-26T01:23:15Z","isFork":false},
     {"name":"DTI-Java-Git","url":"https://github.com/Erlangga15/DTI-Java-Git","description":"This repo was used to learn Java and Git during the DTI Bootcamp","primaryLanguage":{"name":"Java"},"stargazerCount":0,"pushedAt":"2024-09-17T14:33:26Z","isFork":false}
-  ]
+  ],
+  "createdAt": "2019-03-14T08:21:07Z",
+  "languages": [
+    {
+      "name": "TypeScript",
+      "color": "#3178c6",
+      "percent": 65.8
+    },
+    {
+      "name": "Python",
+      "color": "#3572A5",
+      "percent": 15.2
+    },
+    {
+      "name": "JavaScript",
+      "color": "#f1e05a",
+      "percent": 11.4
+    },
+    {
+      "name": "HTML",
+      "color": "#e34c26",
+      "percent": 4.3
+    },
+    {
+      "name": "CSS",
+      "color": "#663399",
+      "percent": 2.7
+    },
+    {
+      "name": "Other",
+      "color": "#8fa1c4",
+      "percent": 0.7
+    }
+  ],
+  "stats": {
+    "publicRepos": 5,
+    "stars": 2,
+    "pullRequests": 340,
+    "issues": 32
+  },
+  "event": "Opened a PR in Erlangga15/DTI-FrontEndDevelopment · Dec 9",
+  "api": {
+    "user": {
+      "createdAt": "2019-03-14T08:21:07Z",
+      "pullRequests": {
+        "totalCount": 340
+      },
+      "issues": {
+        "totalCount": 32
+      }
+    },
+    "pinned": [
+      {
+        "name": "zz-private-vault-91c",
+        "url": "https://github.com/Erlangga15/zz-private-vault-91c",
+        "isPrivate": true,
+        "isFork": false,
+        "stargazerCount": 0,
+        "description": "secret",
+        "primaryLanguage": null,
+        "pushedAt": "2026-12-01T00:00:00Z"
+      }
+    ],
+    "repos": [
+      {
+        "name": "zz-private-vault-91c",
+        "url": "https://github.com/Erlangga15/zz-private-vault-91c",
+        "isPrivate": true,
+        "isFork": false,
+        "stargazerCount": 0,
+        "languages": {
+          "edges": [
+            {
+              "size": 400000,
+              "node": {
+                "name": "TypeScript",
+                "color": "#3178c6"
+              }
+            },
+            {
+              "size": 90000,
+              "node": {
+                "name": "Python",
+                "color": "#3572A5"
+              }
+            },
+            {
+              "size": 3000,
+              "node": {
+                "name": "Shell",
+                "color": "#89e051"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "saku",
+        "url": "https://github.com/Erlangga15/saku",
+        "isPrivate": false,
+        "isFork": false,
+        "stargazerCount": 1,
+        "languages": {
+          "edges": [
+            {
+              "size": 120000,
+              "node": {
+                "name": "TypeScript",
+                "color": "#3178c6"
+              }
+            },
+            {
+              "size": 9000,
+              "node": {
+                "name": "CSS",
+                "color": "#663399"
+              }
+            },
+            {
+              "size": 4000,
+              "node": {
+                "name": "HTML",
+                "color": "#e34c26"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "DTI-FrontEndDevelopment",
+        "url": "https://github.com/Erlangga15/DTI-FrontEndDevelopment",
+        "isPrivate": false,
+        "isFork": false,
+        "stargazerCount": 1,
+        "languages": {
+          "edges": [
+            {
+              "size": 30000,
+              "node": {
+                "name": "HTML",
+                "color": "#e34c26"
+              }
+            },
+            {
+              "size": 12000,
+              "node": {
+                "name": "CSS",
+                "color": "#663399"
+              }
+            },
+            {
+              "size": 40000,
+              "node": {
+                "name": "JavaScript",
+                "color": "#f1e05a"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "DTI-Java-Git",
+        "url": "https://github.com/Erlangga15/DTI-Java-Git",
+        "isPrivate": false,
+        "isFork": false,
+        "stargazerCount": 0,
+        "languages": {
+          "edges": [
+            {
+              "size": 50000,
+              "node": {
+                "name": "JavaScript",
+                "color": "#f1e05a"
+              }
+            },
+            {
+              "size": 1500,
+              "node": {
+                "name": "Dockerfile",
+                "color": "#384d54"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "api-lab",
+        "url": "https://github.com/Erlangga15/api-lab",
+        "isPrivate": false,
+        "isFork": false,
+        "stargazerCount": 0,
+        "languages": {
+          "edges": [
+            {
+              "size": 30000,
+              "node": {
+                "name": "Python",
+                "color": "#3572A5"
+              }
+            },
+            {
+              "size": 800,
+              "node": {
+                "name": "Dockerfile",
+                "color": "#384d54"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Erlangga15",
+        "url": "https://github.com/Erlangga15/Erlangga15",
+        "isPrivate": false,
+        "isFork": false,
+        "stargazerCount": 0,
+        "languages": {
+          "edges": []
+        }
+      },
+      {
+        "name": "forked-tool",
+        "url": "https://github.com/Erlangga15/forked-tool",
+        "isPrivate": false,
+        "isFork": true,
+        "stargazerCount": 50,
+        "languages": {
+          "edges": [
+            {
+              "size": 900000,
+              "node": {
+                "name": "Go",
+                "color": "#00ADD8"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "PullRequestEvent",
+        "public": true,
+        "created_at": "2026-12-09T14:02:11Z",
+        "repo": {
+          "name": "Erlangga15/DTI-FrontEndDevelopment"
+        },
+        "payload": {
+          "action": "opened"
+        }
+      },
+      {
+        "type": "PushEvent",
+        "public": true,
+        "created_at": "2026-12-08T10:00:00Z",
+        "repo": {
+          "name": "Erlangga15/saku"
+        },
+        "payload": {}
+      }
+    ]
+  }
 }

@@ -33,7 +33,8 @@ test('README memuat header, dungeon, inventory, 4 quest, about, 4 connect dan fo
   ]);
   assert.deepEqual(Object.keys(svgs).sort(), images.map((i) => i.file).sort());
   const [header, dungeon, inventory, , , , , about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
-  assert.match(inventory, /^Inventory of 10 items: JavaScript \(legendary\), TypeScript \(legendary\), .*, FastAPI \(common\)\.$/);
+  assert.equal(inventory, 'Inventory. Languages by code size: TypeScript 65.8%, Python 15.2%, JavaScript 11.4%, HTML 4.3%, CSS 2.7%, Other 0.7%. ' +
+    'Character stats: Level 6 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 340, Issues opened 32.');
   assert.match(header, /Erlangga Hendrika, level 6 Web Developer/);
   assert.match(header, /XP 76 of 500/);
   assert.match(dungeon, /2,233 contributions in the last year/);
@@ -66,11 +67,24 @@ const wellFormed = (xml: string) => {
 };
 
 const PALETTE = ['#0e1424', '#16203a', '#2c3f66', '#e8edf7', '#8fa1c4', '#f4a63a', '#3ec9b4'];
+const LANG_COLORS: string[] = data.languages.map((l: { color: string }) => l.color.toLowerCase()).filter((c: string) => !PALETTE.includes(c));
+
+const withoutLanguageColors = (markup: string, element: (color: string) => RegExp) => {
+  assert.ok(LANG_COLORS.length >= 5);
+  for (const color of LANG_COLORS) {
+    assert.equal(markup.split(color).length - 1, 2, `${color} hanya boleh dipakai swatch dan bar bahasa`);
+    assert.equal(markup.match(element(color))?.length, 2, `${color} harus berada di swatch dan bar`);
+    markup = markup.replace(element(color), '');
+  }
+  return markup;
+};
+const PRIVATE = 'zz-private-vault-91c';
 
 test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pada reduced motion', () => {
-  for (const [file, svg] of Object.entries(svgs)) {
-    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*>[\s\S]*<\/svg>\n$/, file);
-    wellFormed(svg);
+  for (const [file, raw] of Object.entries(svgs)) {
+    assert.match(raw, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*>[\s\S]*<\/svg>\n$/, file);
+    wellFormed(raw);
+    const svg = file === 'inventory.svg' ? withoutLanguageColors(raw, (c) => new RegExp(`<rect [^>]*fill="${c}"/>`, 'g')) : raw;
     for (const color of svg.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) assert.ok(PALETTE.includes(color), `${file}: ${color}`);
     for (const [, value] of svg.matchAll(/(?:fill|stroke|stop-color)[=:]"?([^";}]+)/g)) {
       assert.match(value, /^(#[0-9a-f]{6}|none|url\(#\w+\))$/, `${file}: ${value}`);
@@ -82,6 +96,61 @@ test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pad
   assert.match(svgs['header.svg'], /@keyframes/);
 });
 
+const statusOf = (svg: string) => svg.match(/<g id="status">(.*?)<\/g>/)?.[1] ?? '';
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const STATUS = 'START 2019 SHIFT Web Developer ACTIVE EVENT · Opened a PR in Erlangga15/DTI-FrontEndDevelopment · Dec 9';
+
+test('header memuat baris status START, SHIFT dan ACTIVE EVENT bertanggal "Mon D" tanpa "ago"; alt README memuat ketiganya', () => {
+  assert.equal(textOf(statusOf(svgs['header.svg'])), STATUS);
+  assert.doesNotMatch(svgs['header.svg'], /\bago\b/);
+  assert.match(images[0].alt, /\. Start 2019, shift Web Developer\. Active event: Opened a PR in Erlangga15\/DTI-FrontEndDevelopment · Dec 9\.$/);
+  const quiet = render({ ...data, event: 'Quietly questing' }, config);
+  assert.equal(textOf(statusOf(quiet.svgs['header.svg'])), 'START 2019 SHIFT Web Developer ACTIVE EVENT · Quietly questing');
+});
+
+test('baris status di dalam header, di bawah bar XP, badge tidak bertumpuk; event panjang dipotong dengan tanggal tetap tampil, elemen lain tidak bergeser', () => {
+  const long = `Opened a PR in Erlangga15/${'a-really-long-repository-name-'.repeat(4)}end · Dec 10`;
+  const outside = (svg: string) => svg.replace(statusOf(svg), '');
+  for (const event of [data.event, long, 'Quietly questing']) {
+    const svg = render({ ...data, event }, config).svgs['header.svg'];
+    const h = Number(svg.match(/^<svg [^>]*height="(\d+)"/)?.[1]);
+    const row = statusOf(svg);
+    const badges = [...row.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="3"/g)].map((m) => m.slice(1).map(Number));
+    const texts = [...row.matchAll(/<text x="([\d.]+)"[^>]*>(.*?)<\/text>/g)].map(([, x, content]) => [Number(x), textOf(content)] as const);
+    assert.equal(badges.length, 3, event);
+    assert.equal(texts.length, 3, event);
+    badges.forEach(([x, y, w, bh], i) => {
+      assert.ok(x >= 36 && x + w <= 924, `${event}: badge ${i} keluar sisi (${x}..${x + w})`);
+      assert.ok(y > 213.5 + 8 && y + bh <= h - 12, `${event}: badge ${i} y=${y} menimpa bar XP atau tepi bawah`);
+      if (i) assert.ok(badges[i - 1][0] + badges[i - 1][2] < x, `${event}: badge ${i} menimpa badge sebelumnya`);
+      const [tx, content] = texts[i];
+      assert.ok(tx > x && tx + content.length * 12 * 0.6 + 12 <= x + w, `${event}: teks ${content} keluar dari badge`);
+    });
+    assert.equal(outside(svg), outside(svgs['header.svg']), `${event}: elemen lain di header ikut berubah`);
+  }
+  const clipped = textOf(statusOf(render({ ...data, event: long }, config).svgs['header.svg']));
+  assert.match(clipped, /^START 2019 SHIFT Web Developer ACTIVE EVENT · Opened a PR in Erlangga15\/a-really-long-[\w-]+… · Dec 10$/);
+  assert.match(svgs['header.svg'], /<text x="480" y="148" [^>]*>LV\.6 WEB DEVELOPER</);
+  assert.match(svgs['header.svg'], /<rect x="[\d.]+" y="204\.5" width="15" height="9"/);
+});
+
+test('titik ACTIVE EVENT berdenyut pelan lewat opacity saja dan diam pada reduced motion, di header SVG dan halaman', () => {
+  const svg = svgs['header.svg'];
+  assert.match(statusOf(svg), /<rect class="pulse" [^>]*fill="#f4a63a"\/>/);
+  for (const css of [svg, page.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '']) {
+    const [, seconds] = css.match(/\.pulse\{animation:pulse ([\d.]+)s ease-in-out infinite\}/) ?? [];
+    assert.ok(Number(seconds) >= 2, `denyut ${seconds}s terlalu cepat`);
+    assert.equal(css.match(/@keyframes pulse\{([^{}]*\{[^}]*\})+\}/)?.[0], '@keyframes pulse{50%{opacity:0.4}}');
+    assert.ok(css.includes('@media (prefers-reduced-motion: reduce){*{animation:none!important}}'));
+  }
+});
+
+test('header halaman memuat baris status yang sama sebagai teks, di bawah tagline', () => {
+  const header = page.match(/<header>([\s\S]*?)<\/header>/)?.[1] ?? '';
+  assert.match(textOf(header), new RegExp(`${config.tagline} ${STATUS} Pick a room`));
+  assert.match(header, /<span class="pulse" aria-hidden="true"><\/span>/);
+});
+
 test('kursor berkedip berhenti sebelum 5 detik', () => {
   const [, seconds, count] = svgs['header.svg'].match(/\.cursor\{animation:blink ([\d.]+)s steps\(1\) (\d+)\}/) ?? [];
   assert.ok(Number(seconds) * Number(count) < 5);
@@ -89,9 +158,8 @@ test('kursor berkedip berhenti sebelum 5 detik', () => {
 
 test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
-  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [], languages: [{ name: nasty, color: 'red"/><script>', percent: 100 }] }, {
     ...config,
-    inventory: [{ name: nasty, rarity: 'RARE' }],
     name: nasty,
     class: nasty,
     tagline: nasty,
@@ -99,6 +167,7 @@ test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
     connect: config.connect.map((link: { value: string }) => ({ ...link, value: nasty })),
   });
   for (const svg of Object.values(out.svgs)) wellFormed(svg);
+  assert.match(out.svgs['inventory.svg'], /<rect [^>]*fill="#8fa1c4"\/>/, 'warna bahasa tidak valid jatuh ke mute');
 });
 
 test('nama file connect tetap aman saat label memuat / dan "', () => {
@@ -153,15 +222,17 @@ test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama
   const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
   days.forEach((day: { date: string; contributionLevel: string }, i: number) =>
     assert.equal(tiles[i], legend[LEVELS.indexOf(day.contributionLevel)], day.date));
-  assert.match(svg, />Less</);
+  assert.match(svg, />No commits</);
   assert.match(svg, />More</);
+  assert.match(svg, /<rect x="37" y="(\d+)" width="13" height="13" rx="2" fill="#f4a63a"\/><rect x="35" y="\d+" width="17" height="17" rx="3" fill="none" stroke="#f4a63a" stroke-width="2"\/><text [^>]*>Best day</, 'contoh best day = petak level tertinggi berbingkai amber');
+  assert.match(svg, />Hero = me walking my streak</);
   assert.match(svg, />2,233<\/tspan> contributions in the last year</);
 });
 
 test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
   const svg = svgs['dungeon.svg'];
   const right = Math.max(...[...svg.matchAll(/<rect x="(\d+)" y="\d+" width="13"/g)].map(([, x]) => Number(x) + 13));
-  const labels = [...svg.matchAll(/<text x="(\d+)" y="84" font-size="12"[^>]*>(\w+)</g)];
+  const labels = [...svg.matchAll(/<text x="(\d+)" y="\d+" font-size="12"[^>]*>(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)</g)];
   assert.ok(labels.length >= 10, `${labels.length} label`);
   for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
 });
@@ -175,14 +246,251 @@ test('header dan peta dungeon di README mengarah ke halaman Pages, alt dan label
   assert.ok(!svgs['dungeon.svg'].includes('erlangga.web.id'));
 });
 
-test('inventory menggambar setiap item config beserta rarity-nya', () => {
+const STAT_ROWS = [['LEVEL', '6'], ['QUESTS', '5'], ['GOLD', '2'], ['PULL REQUESTS', '340'], ['ISSUES OPENED', '32']];
+
+const panelsOf = (svg: string) => {
+  const h = Number(svg.match(/viewBox="0 0 \d+ (\d+)"/)?.[1]);
+  return svg.split(/(?=<g transform="translate\(\d+\)">)/).map((part) => ({
+    h,
+    edge: Number(part.match(/<rect x="4\.5" y="0\.5" width="([\d.]+)"/)?.[1]) + 4.5,
+    texts: [...part.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"([^>]*)>(.*?)<\/text>/g)].map(([, x, y, size, attrs, inner]) => {
+      const spacing = (a: string) => Number(a.match(/letter-spacing="([\d.]+)"/)?.[1] ?? 0);
+      const width = [...`<tspan${attrs}>${inner.replace(/<\/tspan>/g, '')}`.matchAll(/<tspan([^>]*)>([^<]*)/g)]
+        .reduce((sum, [, a, s]) => sum + s.replace(/&#\d+;/g, '_').length * (Number(size) * 0.6 + spacing(a)), 0);
+      const x0 = Number(x) - (attrs.includes('text-anchor="end"') ? width : attrs.includes('text-anchor="middle"') ? width / 2 : 0);
+      return { text: inner, x0, x1: x0 + width, top: Number(y) - Number(size) * 0.8, bottom: Number(y) + Number(size) * 0.25 };
+    }),
+    shapes: [...part.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"(?: rx="\d+")? fill="#(?:0e1424|f4a63a)"\/>/g)]
+      .map(([tag, x, y, w, h]) => ({ text: tag, x0: Number(x), x1: Number(x) + Number(w), top: Number(y), bottom: Number(y) + Number(h) })),
+  }));
+};
+
+test('inventory: BACKPACK berisi baris bahasa dengan swatch, bar dan persen 1 desimal; CHARACTER STATS berisi 5 stat beramber; tanpa rarity', () => {
   const svg = svgs['inventory.svg'];
-  for (const { name, rarity } of config.inventory) {
-    assert.match(svg, new RegExp(`>${name.replace('.', '\\.')}</text>.*?>${rarity}</text>`), name);
+  assert.match(svg, />BACKPACK</);
+  assert.match(svg, />languages by code size</);
+  assert.match(svg, />CHARACTER STATS</);
+  assert.doesNotMatch(svg, /legendary|rare\b|common|rarity|items/i);
+  for (const { name, color, percent } of data.languages) {
+    assert.match(svg, new RegExp(`fill="${color.toLowerCase()}"/>[^]*?>${name}</text>[^]*?fill="${color.toLowerCase()}"/>[^]*?>${percent.toFixed(1)}%</text>`), name);
   }
-  assert.match(svg, />10</);
-  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'EPIC' }] }), /Go.*EPIC.*LEGENDARY, RARE, COMMON/);
-  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'toString' }] }), /Go.*toString.*LEGENDARY, RARE, COMMON/);
+  assert.equal(svg.match(/>\d+\.\d%</g)?.length, 6);
+  for (const [label, value] of STAT_ROWS) {
+    assert.match(svg, new RegExp(`>${label}(?:<tspan[^>]*>[^<]*</tspan>)?</text>(?:<rect [^>]*/>)*<text [^>]*fill="#f4a63a"[^>]*>${value}</text>`), label);
+  }
+  assert.match(svg, />LEVEL<tspan[^>]*> · Web Developer<\/tspan>/);
+});
+
+test('inventory: tidak ada teks yang keluar panel atau saling tumpuk, juga dengan nama bahasa, class dan angka panjang', () => {
+  const long = render({
+    ...data,
+    languages: ['Common Workflow Language', 'Visual Basic .NET', 'Jupyter Notebook', 'Objective-C++', 'Rich Text Format', 'Other']
+      .map((name, i) => ({ name, color: '#3178c6', percent: i ? 0.1 : 100 })),
+    stats: { publicRepos: 1234567, stars: 1234567, pullRequests: 1234567, issues: 1234567 },
+    allTime: 999_999_999,
+  }, { ...config, class: 'Principal Distributed Systems Engineer' });
+  for (const svg of [svgs['inventory.svg'], long.svgs['inventory.svg']]) {
+    const panels = panelsOf(svg);
+    assert.equal(panels.length, 2);
+    assert.ok(panels.flatMap((p) => p.texts).length >= 3 + 6 * 2 + 5 * 2);
+    fits(panels);
+  }
+});
+
+const fits = (panels: ReturnType<typeof panelsOf>) => {
+  for (const { h, edge, texts, shapes } of panels) {
+    for (const a of texts) {
+      assert.ok(a.x0 >= 4.5 + 16 && a.x1 <= edge - 16 && a.top >= 8 && a.bottom <= h - 8, `${a.text} keluar panel: x ${a.x0}..${a.x1} dari ${edge}, y ${a.top}..${a.bottom} dari ${h}`);
+      for (const b of [...texts, ...shapes]) {
+        if (b === a || b.bottom <= a.top || a.bottom <= b.top) continue;
+        assert.ok(a.x1 + 4 <= b.x0 || b.x1 + 4 <= a.x0, `${a.text} menumpuk ${b.text}`);
+      }
+    }
+  }
+};
+
+type Cell = { date: string; contributionCount: number; contributionLevel: string };
+const calendarWith = (counts: (day: Cell, i: number, all: Cell[]) => number) => {
+  const other = structuredClone(data);
+  const all: Cell[] = other.calendar.weeks.flatMap((week: { contributionDays: Cell[] }) => week.contributionDays);
+  all.forEach((day, i) => { day.contributionCount = counts(day, i, all); });
+  return other;
+};
+const groupOf = (svg: string, id: string) => {
+  const start = svg.indexOf(`<g id="${id}"`);
+  let depth = 0;
+  for (const m of start < 0 ? [] : svg.slice(start).matchAll(/<(\/?)g\b[^>]*?(\/?)>/g)) {
+    if (m[2]) continue;
+    depth += m[1] ? -1 : 1;
+    if (!depth) return svg.slice(start, start + m.index + m[0].length);
+  }
+  return '';
+};
+const tileAt = (svg: string, date: string) => {
+  const all = data.calendar.weeks.flatMap((week: { contributionDays: Cell[] }) => week.contributionDays);
+  const rects = [...(svg.match(/<g id="days"[^>]*>(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect x="(\d+)" y="(\d+)"/g)];
+  const [, x, y] = rects[all.findIndex((day: Cell) => day.date === date)];
+  return [Number(x), Number(y)];
+};
+const keyframesOf = (svg: string) => [...svg.matchAll(/@keyframes (\w+)\{((?:[^{}]*\{[^}]*\})+)\}/g)].map(([, name, body]) => ({ name, body }));
+
+test('dungeon varian A: pita langit berisi bintang berkelip, bintang jatuh tiap ±9 dtk, layang-layang ±40 dtk, bulan, kastil berobor dan tombol EXPLORE berkilap', () => {
+  const svg = svgs['dungeon.svg'];
+  const sky = groupOf(svg, 'sky');
+  assert.ok(sky, 'pita langit tidak ada');
+  const stars = [...groupOf(sky, 'stars').matchAll(/<g class="(t\d)">(.*?)<\/g>/g)];
+  assert.ok(stars.length >= 3, 'bintang tidak dibagi ke beberapa irama kelip');
+  assert.ok(stars.flatMap(([, , g]) => g.match(/<rect [^>]*width="2" height="2"/g) ?? []).length >= 30, 'kurang dari 30 bintang');
+  const css = svg.match(/<style>(.*?)<\/style>/)?.[1] ?? '';
+  for (const [, cls] of stars) assert.match(css, new RegExp(`\\.${cls}\\{animation:\\w+ [\\d.]+s`), cls);
+  assert.match(groupOf(sky, 'shooting'), /class="shoot"[^>]*opacity="0"/, 'bintang jatuh harus tak terlihat saat diam');
+  assert.match(css, /\.shoot\{animation:shoot 9s /);
+  const kite = groupOf(sky, 'kite');
+  assert.match(kite, /fill="#f4a63a"/);
+  assert.match(kite, /fill="#3ec9b4"/);
+  assert.match(css, /\.drift\{animation:drift 40s linear/);
+  assert.ok((groupOf(sky, 'moon').match(/fill="#f4a63a"/g)?.length ?? 0) >= 12, 'bulan sabit amber');
+  const castle = groupOf(sky, 'castle');
+  assert.match(castle, /<path [^>]*fill="#16203a"/);
+  assert.match(castle, /<g class="flame">/, 'obor memakai flame');
+  const button = groupOf(sky, 'explore');
+  assert.match(button, />EXPLORE THE DUNGEON</);
+  assert.match(button, /<rect [^>]*stroke="#3ec9b4"/);
+  assert.match(button, /<g clip-path="url\(#button\)"><path class="sheen"/);
+  assert.match(svg, /<clipPath id="button">/);
+  const [, period] = css.match(/\.sheen\{animation:sheen ([\d.]+)s ease-in-out infinite\}/) ?? [];
+  const [, rest] = keyframesOf(svg).find((f) => f.name === 'sheen')?.body.match(/^0%,(\d+)%\{transform:translate\(0,0\)\}100%\{/) ?? [];
+  assert.ok(Math.abs(Number(period) - 10) <= 0.5, `kilap muncul tiap ${period} dtk, bukan ±10 dtk`);
+  assert.ok(Math.abs(((100 - Number(rest)) / 100) * Number(period) - 2.4) <= 0.1, `sapuan kilap ${rest}% dari ${period} dtk, bukan ±2,4 dtk`);
+});
+
+test('dungeon: setiap animasi hanya opacity atau translate/scale 2D, tanpa SMIL, dan semuanya mati pada reduced motion', () => {
+  const svg = svgs['dungeon.svg'];
+  const frames = keyframesOf(svg);
+  assert.ok(frames.length >= 6, frames.map((f) => f.name).join());
+  for (const { name, body } of frames) {
+    for (const [, prop, value] of body.matchAll(/([\w-]+):([^;}]+)/g)) {
+      assert.ok(prop === 'opacity' || prop === 'transform', `${name}: ${prop}`);
+      if (prop === 'transform') assert.match(value, /^(?:(?:translate|scale)\(-?[\d.]+(?:px)?(?:,-?[\d.]+(?:px)?)?\)\s?)+$/, `${name}: ${value}`);
+    }
+  }
+  assert.doesNotMatch(svg, /<animate|<set |rotate|perspective|translate3d|scale3d|skew|matrix/i);
+  assert.ok(svg.includes('@media (prefers-reduced-motion: reduce){*{animation:none!important}}'));
+});
+
+test('dungeon: best day dibingkai amber yang berdenyut', () => {
+  const svg = svgs['dungeon.svg'];
+  const [x, y] = tileAt(svg, '2026-08-11');
+  assert.match(svg, new RegExp(`<rect class="pulse" x="${x - 2}" y="${y - 2}" width="17" height="17" rx="3" fill="none" stroke="#f4a63a" stroke-width="2"/>`));
+  assert.match(svg, /\.pulse\{animation:pulse [\d.]+s ease-in-out infinite\}/);
+});
+
+test('dungeon: hero 8×8 yang sama dengan halaman berjalan per tile ±500 ms menyusuri streak sampai hari ini; streak 0 berdiri di hari ini', () => {
+  const heroOf = (svg: string) => {
+    const sprite = svg.match(/<g class="stride">(.*?)<\/g>/)?.[1] ?? '';
+    const px = [...sprite.matchAll(/<rect x="(\d+)" y="(\d+)" width="2" height="2" fill="(#\w+)"\/>/g)].map(([, x, y, fill]) => [Number(x), Number(y), fill] as const);
+    const [left, top] = [Math.min(...px.map((p) => p[0])), Math.min(...px.map((p) => p[1]))];
+    return { left, top, shape: px.map(([x, y, fill]) => `${(x - left) / 2},${(y - top) / 2},${fill}`).sort() };
+  };
+  const pageHero = page.match(/<g id="hero"[^>]*>(.*?)<\/g>/)?.[1] ?? '';
+  const shape = [...pageHero.matchAll(/<rect x="(\d+)" y="(\d+)" width="1" height="1" fill="(#\w+)"\/>/g)].map(([, x, y, fill]) => `${x},${y},${fill}`).sort();
+  const onTile = (svg: string, date: string) => {
+    const hero = heroOf(svg);
+    const [x, y] = tileAt(svg, date);
+    assert.deepEqual(hero.shape, shape, 'sprite beda dengan hero halaman');
+    assert.ok(Math.abs(hero.left + 8 - (x + 6.5)) <= 1 && Math.abs(hero.top + 8 - (y + 6.5)) <= 1, `hero ${hero.left},${hero.top} tidak di petak ${date} ${x},${y}`);
+  };
+  const svg = svgs['dungeon.svg'];
+  onTile(svg, '2026-12-10');
+  const [, seconds] = svg.match(/\.stride\{animation:stride ([\d.]+)s steps\(1(?:,\s?end)?\) infinite\}/) ?? [];
+  const frames = [...(keyframesOf(svg).find((f) => f.name === 'stride')?.body ?? '').matchAll(/([\d.]+)%\{transform:translate\((-?\d+)px,(-?\d+)px\)\}/g)]
+    .map(([, at, dx, dy]) => [Number(at), Number(dx), Number(dy)]);
+  const [tx, ty] = tileAt(svg, '2026-12-10');
+  const walked = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((date) => tileAt(svg, date)).map(([x, y]) => [x - tx, y - ty]);
+  assert.deepEqual(frames.slice(0, walked.length).map(([, dx, dy]) => [dx, dy]), walked, 'jalur streak 4 hari + hari ini');
+  assert.deepEqual(frames.at(-1), [100, 0, 0], 'loop berakhir di hari ini');
+  for (let i = 1; i < walked.length; i++) {
+    assert.ok(Math.abs(((frames[i][0] - frames[i - 1][0]) / 100) * Number(seconds) - 0.5) < 0.01, `langkah ${i} tidak ±500 ms`);
+  }
+  const still = render(calendarWith((day, i, all) => (i >= all.length - 2 ? 0 : day.contributionCount)), config).svgs['dungeon.svg'];
+  onTile(still, '2026-12-10');
+  assert.ok(!keyframesOf(still).some((f) => f.name === 'stride'), 'streak 0 tidak boleh berjalan');
+});
+
+test('dungeon: 4 kartu XP, STREAK (best), BEST DAY dan TODAY di bawah grid dan legenda dengan angka dari fungsi stats', () => {
+  const svg = svgs['dungeon.svg'];
+  assert.equal(textOf(groupOf(svg, 'cards')),
+    'XP 2,233 contributions STREAK 4 days in a row (best 12) BEST DAY 30 on Aug 11 TODAY 0 contributions');
+  const cards = [...groupOf(svg, 'cards').matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="[\d.]+" rx="4"/g)].map((m) => m.slice(1).map(Number));
+  assert.equal(cards.length, 4);
+  const legendY = Number(svg.match(/<g id="legend"><rect x="\d+" y="(\d+)"/)?.[1]);
+  for (const [, y] of cards) assert.ok(y > legendY + 13, 'kartu harus di bawah legenda');
+  const one = render(calendarWith((day, i, all) => (i === all.length - 1 ? 1 : day.date === '2026-12-09' ? 0 : day.contributionCount)), config).svgs['dungeon.svg'];
+  assert.equal(textOf(groupOf(one, 'cards')).replace(/^XP [\d,]+ contributions /, ''),
+    'STREAK 1 day in a row (best 12) BEST DAY 30 on Aug 11 TODAY 1 contribution');
+});
+
+test('dungeon: tidak ada teks yang keluar panel atau saling tumpuk, juga dengan angka besar', () => {
+  const busy = calendarWith(() => 99_999);
+  busy.calendar.totalContributions = 9_999_999;
+  const big = render(busy, config);
+  for (const svg of [svgs['dungeon.svg'], big.svgs['dungeon.svg']]) {
+    const panels = panelsOf(svg);
+    assert.equal(panels.length, 1);
+    assert.ok(panels[0].texts.length >= 4 * 3 + 6);
+    fits(panels);
+  }
+  assert.match(textOf(groupOf(big.svgs['dungeon.svg'], 'cards')), /^XP 9,999,999 contributions STREAK 369 days in a row \(best 369\) BEST DAY 99,999 on Dec 10 TODAY 99,999 contributions$/);
+});
+
+test('dungeon: pita langit, tombol dan 4 kartu di dalam panel; teks yang menyentuh kotak muat di dalamnya; petak tidak menimpa kotak', () => {
+  const busy = calendarWith(() => 99_999);
+  busy.calendar.totalContributions = 9_999_999;
+  for (const svg of [svgs['dungeon.svg'], render(busy, config).svgs['dungeon.svg']]) {
+    const [{ h, edge, texts }] = panelsOf(svg);
+    const boxOf = ([x, y, w, bh]: number[]) => ({ x0: x, x1: x + w, top: y, bottom: y + bh });
+    const boxes = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[34]" fill="#(?:0e1424|16203a)" stroke="#\w+"\/>/g)]
+      .map((m) => boxOf(m.slice(1).map(Number)));
+    assert.equal(boxes.length, 6, 'pita langit, tombol EXPLORE dan 4 kartu');
+    const hits = (a: ReturnType<typeof boxOf>, b: ReturnType<typeof boxOf>) => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
+    for (const box of boxes) {
+      assert.ok(box.x0 >= 4.5 + 8 && box.x1 <= edge - 8 && box.top >= 8 && box.bottom <= h - 8, `kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom} keluar panel`);
+      for (const t of texts.filter((t) => hits(t, box))) {
+        assert.ok(t.x0 >= box.x0 + 4 && t.x1 <= box.x1 - 4 && t.top >= box.top + 2 && t.bottom <= box.bottom - 2, `${t.text} terpotong tepi kotak ${box.x0}..${box.x1} × ${box.top}..${box.bottom}`);
+      }
+      const tiles = [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="13" height="13"/g)].map((m) => boxOf([Number(m[1]), Number(m[2]), 13, 13]));
+      assert.ok(!tiles.some((tile) => hits(tile, box)), `petak menimpa kotak ${box.x0},${box.top}`);
+    }
+    const cards = boxes.filter((box) => box.top > 300);
+    assert.equal(cards.length, 4);
+    cards.slice(1).forEach((card, i) => assert.ok(cards[i].x1 + 4 <= card.x0, `kartu ${i + 1} menimpa kartu berikutnya`));
+  }
+});
+
+test('alt dungeon di README memuat XP, streak (best), best day dan today', () => {
+  assert.match(images[1].alt, /2,233 contributions in the last year\. XP 2,233 contributions, Streak 4 days in a row \(best 12\), Best day 30 on Aug 11, Today 0 contributions\. Opens/);
+});
+
+test('kalender kosong: best day "none yet" di kartu, alt dan Arena; bahasa kosong: alt inventory "none yet"', () => {
+  const empty = render({ ...calendarWith(() => 0), languages: [] }, config);
+  assert.match(textOf(groupOf(empty.svgs['dungeon.svg'], 'cards')), /BEST DAY 0 none yet TODAY/);
+  assert.match(empty.readme, /Best day 0 none yet, Today/);
+  assert.match(textOf(panelOf(empty.page, 'arena').match(/<dl class="cards">([\s\S]*?)<\/dl>/)?.[1] ?? ''), /Best day 0 none yet Today/);
+  assert.match(empty.readme, /Languages by code size: none yet\. Character stats/);
+});
+
+test('Arena menampilkan 4 kartu yang sama sebagai HTML di atas grid', () => {
+  const arena = panelOf(page, 'arena');
+  const cards = arena.match(/<dl class="cards">([\s\S]*?)<\/dl>/)?.[1] ?? '';
+  assert.equal(textOf(cards), 'XP 2,233 contributions Streak 4 days in a row (best 12) Best day 30 on Aug 11 Today 0 contributions');
+  assert.equal(cards.match(/<div><dt>[^<]+<\/dt><dd><b>[\d,]+<\/b> [^<]+<\/dd><\/div>/g)?.length, 4);
+  assert.ok(arena.indexOf('class="cards"') < arena.indexOf('role="grid"'), 'kartu harus di atas grid');
+  assert.match(page, /\.cards\{/);
+});
+
+test('nama repo private dari fixture tidak muncul di README, assets maupun halaman', () => {
+  assert.ok(JSON.stringify(data.api).includes(PRIVATE), 'fixture tidak memuat repo private');
+  for (const out of [readme, page, ...Object.values(svgs)]) assert.ok(!out.includes(PRIVATE));
 });
 
 const repo = (name: string, extra: object = {}) => ({
@@ -410,10 +718,22 @@ test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jela
   }
 });
 
+test('workflow meneruskan GITHUB_TOKEN ke generator, dan main.ts mencoba ulang dengan GITHUB_TOKEN saat PROFILE_TOKEN ditolak 401', () => {
+  assert.match(workflow, /- run: node generator\/main\.ts\n\s+env:\n(?:\s+\w+: .*\n)*?\s+GITHUB_TOKEN: \$\{\{ github\.token \}\}\n/);
+  const preload = `globalThis.fetch=async(url,init)=>{const t=init.headers.authorization;console.error('token='+t);return new Response('nope',{status:t==='bearer bad'?401:503})}`;
+  const { dir, run } = runMain([], { PROFILE_TOKEN: 'bad', GITHUB_TOKEN: 'good' }, preload);
+  try {
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /token=bearer bad\n[\s\S]*PROFILE_TOKEN rejected \(HTTP 401\); retrying with GITHUB_TOKEN\.\n[\s\S]*token=bearer good\n[\s\S]*HTTP 503/);
+    assert.ok(!existsSync(join(dir, 'README.md')), 'README ditulis');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
 const roomsOf = (html: string) => [...html.matchAll(/<g [^>]*class="room"[^>]*>/g)].map(([tag]) => attrsOf(tag));
 const panelOf = (html: string, room: string) => html.match(new RegExp(`<template id="room-${room}">([\\s\\S]*?)</template>`))?.[1] ?? '';
-const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hall terbuka di panel aria-live saat dimuat', () => {
   const rooms = roomsOf(page);
@@ -422,7 +742,7 @@ test('halaman memuat 7 ruang yang bisa difokus, ber-role button dan bernama; Hal
     'Quest 2: PortfolioWebsite-ReactVite',
     'Quest 3: DTI-FrontEndDevelopment',
     'Quest 4: DTI-Java-Git',
-    'Armory: inventory',
+    'Armory: languages and stats',
     'Hall: about and connect',
     'Arena: contributions',
   ]);
@@ -478,13 +798,14 @@ test('panel Arena menggambar grid setahun: 7 baris hari × kolom minggu, satu pe
   assert.match(textOf(arena), /2,233 contributions in the last year/);
 });
 
-test('jumlah per hari tidak mengubah README.md maupun assets', () => {
+test('jumlah per hari hanya mengubah kartu ringkasan; warna petak dungeon dan SVG lain tetap', () => {
   const other = structuredClone(data);
   for (const week of other.calendar.weeks) for (const day of week.contributionDays) day.contributionCount += 1000;
   const out = render(other, config);
   assert.notEqual(out.page, page);
-  assert.equal(out.readme, readme);
-  assert.deepEqual(out.svgs, svgs);
+  assert.equal(groupOf(out.svgs['dungeon.svg'], 'days'), groupOf(svgs['dungeon.svg'], 'days'));
+  assert.notEqual(groupOf(out.svgs['dungeon.svg'], 'cards'), groupOf(svgs['dungeon.svg'], 'cards'));
+  for (const file of Object.keys(svgs).filter((f) => f !== 'dungeon.svg')) assert.equal(out.svgs[file], svgs[file], file);
 });
 
 test('petak dan legenda dungeon tetap <rect> 13×13 rx 2 tanpa atribut grid halaman', () => {
@@ -499,10 +820,17 @@ test('query GraphQL meminta contributionCount per hari', () => {
   assert.match(run.stderr, /contributionDays \{ date contributionCount contributionLevel \}/);
 });
 
-test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
-  const armory = textOf(panelOf(page, 'armory'));
-  assert.match(armory, /10 items/);
-  assert.ok(armory.includes(config.inventory.map((item: { name: string; rarity: string }) => `${item.name} ${item.rarity}`).join(' ')), armory);
+test('panel Armory memuat bahasa dan stat yang sama dengan README sebagai teks; swatch dan bar aria-hidden; config tanpa inventory', () => {
+  const armory = panelOf(page, 'armory');
+  assert.equal(textOf(armory), 'Armory Backpack Languages by code size TypeScript 65.8% Python 15.2% JavaScript 11.4% HTML 4.3% CSS 2.7% Other 0.7% ' +
+    'Character stats Level · Web Developer 6 Quests · public repos 5 Gold · stars earned 2 Pull requests 340 Issues opened 32');
+  assert.equal(armory.match(/<span class="sw" aria-hidden="true"/g)?.length, 6);
+  assert.equal(armory.match(/<span class="bar" aria-hidden="true"><span style="width:[\d.]+%;background:#[0-9a-f]{6}"><\/span><\/span>/g)?.length, 6);
+  assert.doesNotMatch(armory, /rarity|items/i);
+  assert.ok(!Object.hasOwn(config, 'inventory'), 'config.json masih punya inventory');
+});
+
+test('panel Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
   const hall = panelOf(page, 'hall');
   assert.ok(textOf(hall).includes(config.about));
   assert.deepEqual([...hall.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href), config.connect.map((link: { url: string }) => link.url));
@@ -515,9 +843,8 @@ test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat b
 
 test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
-  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [], languages: [{ name: nasty, color: '#fff;x:url(y)', percent: 100 }] }, {
     ...config,
-    inventory: [{ name: nasty, rarity: 'RARE' }],
     name: nasty,
     class: nasty,
     tagline: nasty,
@@ -529,6 +856,7 @@ test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   const safe = 'Tom &#38; &#60;Jerry&#62; &#34;say&#34; &#39;hi&#39;';
   assert.ok(out.match(/<title>(.*?)<\/title>/)?.[1].includes(safe));
   for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
+  assert.ok(!out.includes('url(y)'), 'warna bahasa tidak valid masuk ke style');
 });
 
 const runPage = (html: string, width: number, reduce = false) => {
@@ -754,8 +1082,9 @@ test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tang
   assert.ok(!press('a'));
 });
 
-test('halaman hanya memakai warna palet Senja', () => {
-  const colors = page.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+test('halaman hanya memakai warna palet Senja, kecuali swatch dan bar bahasa', () => {
+  const colors = withoutLanguageColors(page, (c) => new RegExp(`<span (?:class="sw" aria-hidden="true"|class="bar" aria-hidden="true"><span) style="(?:width:[\\d.]+%;)?background:${c}"`, 'g'))
+    .match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
   assert.ok(colors.length >= 7);
   for (const color of colors) assert.ok(PALETTE.includes(color), color);
   assert.doesNotMatch(page, /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/);
