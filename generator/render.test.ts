@@ -467,6 +467,12 @@ test('jumlah per hari tidak mengubah README.md maupun assets', () => {
   assert.deepEqual(out.svgs, svgs);
 });
 
+test('petak dan legenda dungeon tetap <rect> 13×13 rx 2 tanpa atribut grid halaman', () => {
+  const rects = (svgs['dungeon.svg'].match(/<g id="(?:days|legend)"[^>]*>.*?<\/g>/g) ?? []).join('').match(/<rect [^>]*\/>/g) ?? [];
+  assert.equal(rects.length, days.length + 5);
+  for (const rect of rects) assert.match(rect, /^<rect x="\d+" y="\d+" width="13" height="13" rx="2" fill="#[0-9a-f]{6}"( fill-opacity="0\.[36]")?\/>$/);
+});
+
 test('query GraphQL meminta contributionCount per hari', () => {
   const { dir, run } = runMain([], { PROFILE_TOKEN: 't' }, `globalThis.fetch=async(url,init)=>{console.error(init.body);return new Response('down',{status:503})}`);
   rmSync(dir, { recursive: true, force: true });
