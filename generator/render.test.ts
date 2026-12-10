@@ -305,6 +305,11 @@ test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak s
   assert.match(workflow, /^concurrency: profile$/m);
 });
 
+test('workflow: Node 24 lewat setup-node@v5, test jalan sebelum generator', () => {
+  assert.match(workflow, /- uses: actions\/setup-node@v5\n {8}with:\n {10}node-version: 24$/m);
+  assert.match(workflow, /- run: node --test\n {6}- run: node generator\/main\.ts$/m);
+});
+
 test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat assets/ berubah', () => {
   const block = workflow.match(/- name: Commit changes\n( +)run: \|\n((?:\1  .*\n?)+)/);
   assert.ok(block, 'langkah Commit changes tidak ditemukan');
