@@ -44,6 +44,12 @@ test('README memuat header, dungeon, inventory, 4 quest, about, 4 connect dan fo
   assert.match(footer, /Thanks for stopping by/);
 });
 
+test('README hanya berisi baris gambar SVG dari assets/, tanpa teks atau badge lain', () => {
+  assert.equal(readme.match(/<img /g)?.length, images.length);
+  const rest = readme.replace(/<p align="center">((?:<a href="[^"]+">)?<img [^>]+>(?:<\/a>)?)+<\/p>/g, '');
+  assert.equal(rest.trim(), '');
+});
+
 const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g;
 
 const wellFormed = (xml: string) => {
