@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { render } from './render.ts';
+import { render, walk } from './render.ts';
 
 const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const config = load('config.json');
@@ -463,18 +463,31 @@ test('halaman meng-escape teks config dan repo yang memuat & < > " \'', () => {
   for (const room of ['quest-1', 'armory', 'hall']) assert.ok(panelOf(out, room).includes(safe), room);
 });
 
-const runPage = (html: string, width: number) => {
+const runPage = (html: string, width: number, reduce = false) => {
+  const hero = {
+    moves: [] as string[],
+    setAttribute(key: string, value: string) { if (key === 'transform' && this.moves.at(-1) !== value) this.moves.push(value); },
+  };
   const panel = {
     html: html.match(/<section [^>]*id="panel"[^>]*>([\s\S]*?)<\/section>/)?.[1],
     scrolls: [] as unknown[][],
-    replaceChildren(node: string) { this.html = node; },
+    switchedAt: [] as number[],
+    replaceChildren(node: string) { this.html = node; this.switchedAt.push(hero.moves.length); },
     scrollIntoView(...args: unknown[]) { this.scrolls.push(args); },
+  };
+  const timers: { fn: () => void; ms: number }[] = [];
+  const delays: number[] = [];
+  const run = () => {
+    for (let timer = timers.shift(); timer; timer = timers.shift()) {
+      delays.push(timer.ms);
+      timer.fn();
+    }
   };
   const rooms = roomsOf(html).map((attrs) => {
     const handlers: Record<string, (event?: object) => void> = {};
     const current = new Map(attrs['aria-current'] ? [['aria-current', attrs['aria-current']]] : []);
     return {
-      dataset: { room: attrs['data-room'] },
+      dataset: { room: attrs['data-room'], at: attrs['data-at'] },
       setAttribute: (key: string, value: string) => current.set(key, value),
       removeAttribute: (key: string) => current.delete(key),
       getAttribute: (key: string) => current.get(key) ?? null,
@@ -486,25 +499,101 @@ const runPage = (html: string, width: number) => {
     document: {
       querySelectorAll: (selector: string) => (selector === '.room' ? rooms : []),
       getElementById: (id: string) =>
-        id === 'panel' ? panel : { content: { cloneNode: (deep: boolean) => (deep ? panelOf(html, id.replace(/^room-/, '')) : '') } },
+        id === 'panel' ? panel : id === 'hero' ? hero : { content: { cloneNode: (deep: boolean) => (deep ? panelOf(html, id.replace(/^room-/, '')) : '') } },
     },
-    matchMedia: (query: string) => ({ matches: Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? -1) >= width }),
+    matchMedia: (query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? reduce : Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? -1) >= width,
+    }),
+    setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
   });
   const room = (id: string) => rooms.find((r) => r.dataset.room === id)!;
   const opened = () => rooms.filter((r) => r.getAttribute('aria-current') === 'location').map((r) => r.dataset.room);
-  return { panel, room, opened };
+  return { panel, room, opened, hero, timers, delays, run };
 };
 
+const spotOf = (id: string) => roomsOf(page).find((room) => room['data-room'] === id)?.['data-at'].split(' ').map(Number) ?? [];
+
+test('jalur karakter: setiap langkah bergeser tepat satu tile pada satu sumbu lewat koridor dan berakhir di ruang tujuan', () => {
+  assert.deepEqual(walk([4, 4], [5, 15], 9), [[4, 5], [4, 6], [4, 7], [4, 8], [4, 9], [5, 9], [5, 10], [5, 11], [5, 12], [5, 13], [5, 14], [5, 15]]);
+  assert.deepEqual(walk([16, 15], [16, 15], 9), []);
+  const spots = roomsOf(page).map((room) => room['data-at'].split(' ').map(Number));
+  assert.equal(new Set(spots.map(String)).size, 7);
+  for (const from of spots) {
+    for (const to of spots.filter((spot) => spot !== from)) {
+      const steps = walk(from, to, 9);
+      const name = `${from} → ${to}`;
+      assert.deepEqual(steps.at(-1), to, name);
+      steps.reduce((prev, tile) => {
+        assert.equal(Math.abs(tile[0] - prev[0]) + Math.abs(tile[1] - prev[1]), 1, `${name}: ${prev} → ${tile}`);
+        return tile;
+      }, from);
+      for (const [x, y] of steps) assert.ok(y === 9 || x === from[0] || x === to[0], `${name}: ${x},${y} di luar koridor`);
+    }
+  }
+});
+
+test('karakter sprite 8×8 teal dan amber berdiri di Hall saat halaman dimuat, di atas ruang dan tidak menangkap klik', () => {
+  const map = page.match(/<svg class="map"[\s\S]*?<\/svg>(?=\n<section)/)?.[0] ?? '';
+  const [, attrs, sprite] = map.match(/<g ([^>]*id="hero"[^>]*)>(.*?)<\/g><\/svg>$/) ?? [];
+  assert.ok(attrs, 'hero bukan elemen terakhir di peta');
+  const hero = attrsOf(attrs);
+  assert.equal(hero['aria-hidden'], 'true');
+  assert.equal(hero['pointer-events'], 'none');
+  const [x, y] = hero.transform.match(/^translate\((\d+) (\d+)\)$/)?.slice(1).map(Number) ?? [];
+  const [wx, wy, ww, wh] = map.match(/data-room="hall"[^>]*>.*?class="wall" x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/)?.slice(1).map(Number) ?? [];
+  assert.ok(x >= wx && x + 8 <= wx + ww && y >= wy && y + 8 <= wy + wh, `hero ${x},${y} di luar Hall ${wx},${wy}`);
+  assert.deepEqual(spotOf('hall').map((tile) => tile * 10 + 1), [x, y]);
+  const pixels = [...sprite.matchAll(/<rect x="(\d+)" y="(\d+)" width="1" height="1" fill="(#\w+)"\/>/g)];
+  assert.equal(pixels.length, sprite.match(/<rect /g)?.length);
+  assert.deepEqual([...new Set(pixels.map(([, , , fill]) => fill))].sort(), ['#3ec9b4', '#f4a63a']);
+  for (const axis of [1, 2]) {
+    const values = pixels.map((p) => Number(p[axis]));
+    assert.deepEqual([Math.min(...values), Math.max(...values)], [0, 7], `sumbu ${axis}`);
+  }
+});
+
+test('memilih ruang: karakter berjalan per tile ±400 ms (≤ 60 ms per langkah), panel berganti saat sampai, klik selama berjalan diabaikan', () => {
+  const view = runPage(page, 1280);
+  view.room('quest-1').fire('click');
+  assert.equal(view.panel.html, panelOf(page, 'hall'));
+  view.room('arena').fire('click');
+  view.room('armory').fire('keydown', { key: 'Enter', preventDefault() {} });
+  view.run();
+  const path = walk(spotOf('hall'), spotOf('quest-1'), 9);
+  assert.deepEqual(view.hero.moves, path.map(([x, y]) => `translate(${x * 10 + 1} ${y * 10 + 1})`));
+  assert.deepEqual(view.panel.switchedAt, [path.length]);
+  assert.equal(view.panel.html, panelOf(page, 'quest-1'));
+  assert.deepEqual(view.opened(), ['quest-1']);
+  assert.ok(view.delays.every((ms) => ms > 0 && ms <= 60), String(view.delays));
+  const total = view.delays.reduce((a, b) => a + b, 0);
+  assert.ok(total >= 350 && total <= 450, `${total} ms`);
+  view.room('arena').fire('click');
+  view.run();
+  assert.equal(view.hero.moves.at(-1), 'translate(271 151)');
+  assert.deepEqual(view.opened(), ['arena']);
+});
+
+test('dengan prefers-reduced-motion: reduce karakter langsung berada di ruang tujuan tanpa langkah antara', () => {
+  const view = runPage(page, 1280, true);
+  view.room('quest-4').fire('click');
+  assert.deepEqual(view.hero.moves, ['translate(281 41)']);
+  assert.deepEqual(view.timers, []);
+  assert.equal(view.panel.html, panelOf(page, 'quest-4'));
+  assert.deepEqual(view.opened(), ['quest-4']);
+});
+
 test('klik, Enter dan Space pada ruang mengganti isi panel aria-live dan menandai ruang itu; tombol lain tidak', () => {
-  const { panel, room, opened } = runPage(page, 1280);
+  const { panel, room, opened, run } = runPage(page, 1280);
   for (const id of ['quest-1', 'quest-2', 'quest-3', 'quest-4', 'armory', 'arena', 'hall']) {
     room(id).fire('click');
+    run();
     assert.equal(panel.html, panelOf(page, id), id);
     assert.deepEqual(opened(), [id]);
   }
   for (const [key, id] of [['Enter', 'armory'], [' ', 'quest-3']]) {
     let prevented = false;
     room(id).fire('keydown', { key, preventDefault: () => { prevented = true; } });
+    run();
     assert.equal(panel.html, panelOf(page, id), JSON.stringify(key));
     assert.deepEqual(opened(), [id]);
     assert.ok(prevented, `${JSON.stringify(key)} tidak men-scroll halaman`);
@@ -517,12 +606,15 @@ test('klik, Enter dan Space pada ruang mengganti isi panel aria-live dan menanda
 test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; di 1280 px tidak men-scroll', () => {
   const phone = runPage(page, 390);
   phone.room('armory').fire('click');
+  phone.run();
   phone.room('arena').fire('keydown', { key: 'Enter', preventDefault() {} });
+  phone.run();
   assert.equal(phone.panel.scrolls.length, 2);
   for (const args of phone.panel.scrolls) assert.ok(!args.some((arg) => (arg as { behavior?: string })?.behavior === 'smooth'), JSON.stringify(args));
   assert.doesNotMatch(page, /scroll-behavior\s*:\s*smooth/);
   const desktop = runPage(page, 1280);
   desktop.room('armory').fire('click');
+  desktop.run();
   assert.deepEqual(desktop.panel.scrolls, []);
 });
 
