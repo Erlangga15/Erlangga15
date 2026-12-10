@@ -2,13 +2,38 @@ import { createHash } from 'node:crypto';
 
 type Link = { label: string; value: string; url: string };
 type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
-type Data = { level: number; xp: number; xpNext: number };
+type Level = 'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE';
+type Repo = {
+  name: string;
+  url: string;
+  description: string | null;
+  primaryLanguage: { name: string } | null;
+  stargazerCount: number;
+  pushedAt: string;
+  isFork: boolean;
+};
+export type Data = {
+  allTime: number;
+  calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionLevel: Level }[] }[] };
+  pinned: Repo[];
+  recent: Repo[];
+};
+type Stats = { level: number; xp: number; xpNext: number };
 type Image = { file: string; svg: string; alt: string; width: string; href?: string };
 
 const C = { bg: '#0e1424', panel: '#16203a', line: '#2c3f66', fg: '#e8edf7', mute: '#8fa1c4', amber: '#f4a63a', teal: '#3ec9b4' };
 const FONT = `ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace`;
 const ADVANCE = 0.6;
 const W = 960;
+const XP_PER_LEVEL = 500;
+const MAP_URL = 'https://erlangga.web.id';
+const TILE: Record<Level, string> = {
+  NONE: `fill="${C.bg}"`,
+  FIRST_QUARTILE: `fill="${C.teal}" fill-opacity="0.3"`,
+  SECOND_QUARTILE: `fill="${C.teal}" fill-opacity="0.6"`,
+  THIRD_QUARTILE: `fill="${C.teal}"`,
+  FOURTH_QUARTILE: `fill="${C.amber}"`,
+};
 
 const FLAME = ['...a..', '..aa..', '..aaa.', '.aaaa.', '.afaaa', 'aaffaa', 'affffa', '.affa.'];
 const SCONCE = ['mmmmmm', '.mmmm.', '..ll..', '..ll..', '..ll..', '.llll.', 'mmmmmm'];
@@ -60,17 +85,21 @@ const wrap = (words: string, max: number) => {
   return lines;
 };
 
-const HEADER_CSS =
+const FLICKER =
   '.flame{transform-box:fill-box;transform-origin:50% 100%;animation:flicker 1.7s ease-in-out infinite}' +
+  '@keyframes flicker{0%,100%{transform:scale(1,1)}30%{transform:scale(0.92,1.06)}55%{transform:scale(1.05,0.95)}80%{transform:scale(0.97,1.03)}}';
+const STILL = '@media (prefers-reduced-motion: reduce){*{animation:none!important}}';
+
+const HEADER_CSS =
+  FLICKER +
   '.glow{animation:glow 2.3s ease-in-out infinite}' +
   '.late{animation-delay:-0.9s}' +
   '.cursor{animation:blink 1.1s steps(1) infinite}' +
-  '@keyframes flicker{0%,100%{transform:scale(1,1)}30%{transform:scale(0.92,1.06)}55%{transform:scale(1.05,0.95)}80%{transform:scale(0.97,1.03)}}' +
   '@keyframes glow{0%,100%{opacity:0.75}45%{opacity:1}70%{opacity:0.82}}' +
   '@keyframes blink{50%{opacity:0}}' +
-  '@media (prefers-reduced-motion: reduce){*{animation:none!important}}';
+  STILL;
 
-function header(data: Data, config: Config) {
+function header(data: Stats, config: Config) {
   const h = 240;
   const torch = (cx: number, late: string) =>
     `<circle class="glow${late}" cx="${cx}" cy="92" r="130" fill="url(#glow)"/>` +
@@ -97,6 +126,44 @@ function header(data: Data, config: Config) {
     bar +
     text(barX + segments * 19 + 9, 213, 12, C.mute, `${data.xp} / ${data.xpNext}`),
     HEADER_CSS,
+  );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const count = (n: number) => n.toLocaleString('en-US');
+
+function dungeon(calendar: Data['calendar']) {
+  const h = 262;
+  const x0 = 70;
+  const y0 = 94;
+  const step = 16;
+  const tile = (x: number, y: number, level: Level) => `<rect x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
+  const right = x0 + calendar.weeks.length * step - 3;
+  const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
+    const month = new Date(first.date).getUTCMonth();
+    const prev = calendar.weeks[i - 1]?.contributionDays[0];
+    return prev && new Date(prev.date).getUTCMonth() !== month ? text(x0 + i * step, y0 - 10, 12, C.mute, MONTHS[month]) : '';
+  }).join('');
+  const days = calendar.weeks.flatMap(({ contributionDays }, i) =>
+    contributionDays.map((day) => tile(x0 + i * step, y0 + new Date(day.date).getUTCDay() * step, day.contributionLevel)),
+  ).join('');
+  const levels = Object.keys(TILE) as Level[];
+  const legendX = right - 44 - levels.length * step;
+  return svg(W, h,
+    panel(W, h) +
+    `<g class="flame">${pixels(FLAME, 39, 26, 3, { a: C.amber, f: C.fg })}</g>` +
+    text(70, 46, 15, C.amber, 'DUNGEON MAP', ' font-weight="700" letter-spacing="3"') +
+    `<text x="${right}" y="46" font-size="15" fill="${C.mute}" text-anchor="end">` +
+    `<tspan fill="${C.fg}" font-weight="700">${count(calendar.totalContributions)}</tspan> contributions in the last year</text>` +
+    months +
+    ['Mon', 'Wed', 'Fri'].map((day, i) => text(36, y0 + (i * 2 + 1) * step + 11, 12, C.mute, day)).join('') +
+    `<g id="days">${days}</g>` +
+    pixels(ARROW, 36, 226, 2, { '#': C.teal }) +
+    text(54, 235, 12, C.mute, new URL(MAP_URL).host) +
+    text(legendX - 8, 235, 12, C.mute, 'Less', ' text-anchor="end"') +
+    `<g id="legend">${levels.map((level, i) => tile(legendX + i * step, 225, level)).join('')}</g>` +
+    text(right - 36, 235, 12, C.mute, 'More'),
+    FLICKER + STILL,
   );
 }
 
@@ -144,12 +211,20 @@ const tag = ({ file, svg, alt, width, href }: Image) => {
 export function render(data: Data, config: Config) {
   const longest = Math.max(...config.connect.map((link) => link.value.length));
   const valueSize = Math.min(14, Math.floor((204 / (longest * ADVANCE)) * 10) / 10);
+  const stats = { level: Math.floor(data.allTime / XP_PER_LEVEL) + 1, xp: data.allTime % XP_PER_LEVEL, xpNext: XP_PER_LEVEL };
   const rows: Image[][] = [
     [{
       file: 'header.svg',
-      svg: header(data, config),
-      alt: `${config.name}, level ${data.level} ${config.class}. ${config.tagline}. XP ${data.xp} of ${data.xpNext} to level ${data.level + 1}.`,
+      svg: header(stats, config),
+      alt: `${config.name}, level ${stats.level} ${config.class}. ${config.tagline}. XP ${stats.xp} of ${stats.xpNext} to level ${stats.level + 1}.`,
       width: '100%',
+    }],
+    [{
+      file: 'dungeon.svg',
+      svg: dungeon(data.calendar),
+      alt: `Dungeon map of ${config.name}'s GitHub activity: ${count(data.calendar.totalContributions)} contributions in the last year. Opens ${new URL(MAP_URL).host}.`,
+      width: '100%',
+      href: MAP_URL,
     }],
     [{ file: 'about.svg', svg: about(config), alt: `About ${config.name}: ${config.about}`, width: '100%' }],
     config.connect.map((link) => {
