@@ -1,4 +1,6 @@
-<p align="center"><img src="assets/header.svg?v=5e712f08" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 76 of 500 to level 7."></p>
+<p align="center"><img src="assets/header.svg?v=8552e2c7" width="100%" alt="Erlangga Hendrika, level 6 Web Developer. Crafting web apps and the backends behind them. XP 376 of 500 to level 7."></p>
+
+<p align="center"><a href="https://erlangga.web.id"><img src="assets/dungeon.svg?v=578cf88c" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 2,582 contributions in the last year. Opens erlangga.web.id."></a></p>
 
 <p align="center"><img src="assets/about.svg?v=9c649b1a" width="100%" alt="About Erlangga Hendrika: Web developer from Indonesia who enjoys the parts of a product nobody sees: the APIs, the data models and the architecture that keeps it all standing. Most days I work in JavaScript and TypeScript with Node, React and Vue, and I reach for FastAPI when Python fits the job better. Still leveling up in system design, one side quest at a time."></p>
 

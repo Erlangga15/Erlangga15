@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,9 +14,10 @@ const { svgs, readme } = render(data, config);
 const images = [...readme.matchAll(/<img src="assets\/([\w-]+\.svg)\?v=[0-9a-f]{8}" width="[\d%]+" alt="([^"]+)">/g)]
   .map(([, file, alt]) => ({ file, alt }));
 
-test('README memuat header, about, 4 connect dan footer berurutan dengan alt yang bermakna', () => {
+test('README memuat header, dungeon, about, 4 connect dan footer berurutan dengan alt yang bermakna', () => {
   assert.deepEqual(images.map((i) => i.file), [
     'header.svg',
+    'dungeon.svg',
     'about.svg',
     'connect-email.svg',
     'connect-linkedin.svg',
@@ -25,9 +26,10 @@ test('README memuat header, about, 4 connect dan footer berurutan dengan alt yan
     'footer.svg',
   ]);
   assert.deepEqual(Object.keys(svgs).sort(), images.map((i) => i.file).sort());
-  const [header, about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
+  const [header, dungeon, about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
   assert.match(header, /Erlangga Hendrika, level 6 Web Developer/);
   assert.match(header, /XP 76 of 500/);
+  assert.match(dungeon, /2,233 contributions in the last year/);
   assert.match(about, /^About Erlangga Hendrika: Web developer from Indonesia/);
   assert.equal(email, 'Email: angga.hendrika@gmail.com');
   assert.equal(linkedin, 'LinkedIn: in/erlanggahendrika');
@@ -104,16 +106,92 @@ test('kartu connect mengarah ke email, LinkedIn, portfolio dan Instagram', () =>
   ]);
 });
 
-test('node main.ts menulis semua SVG ke assets/ dan README.md dari fixture', () => {
+test('level dan bar XP dihitung dari total kontribusi sepanjang akun, 500 XP per level', () => {
+  for (const [allTime, level, xp] of [[2576, 6, 76], [0, 1, 0], [499, 1, 499], [500, 2, 0]]) {
+    const out = render({ ...data, allTime }, config);
+    assert.match(out.readme, new RegExp(`level ${level} Web Developer\\. .* XP ${xp} of 500 to level ${level + 1}\\.`), `total ${allTime}`);
+    assert.match(out.svgs['header.svg'], new RegExp(`>LV\\.${level} WEB DEVELOPER<`), `total ${allTime}`);
+    assert.match(out.svgs['header.svg'], new RegExp(`>${xp} / 500<`), `total ${allTime}`);
+  }
+});
+
+test('bar XP header terisi sebanding dengan sisa XP, 20 segmen', () => {
+  for (const [allTime, filled] of [[2576, 3], [0, 0], [500, 0], [1250, 10], [999, 19]]) {
+    const segments = [...render({ ...data, allTime }, config).svgs['header.svg'].matchAll(/<rect [^>]*width="15" height="9" fill="(#[0-9a-f]{6})"/g)];
+    assert.equal(segments.length, 20, `total ${allTime}`);
+    assert.equal(segments.filter(([, fill]) => fill === '#3ec9b4').length, filled, `total ${allTime}`);
+  }
+});
+
+test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama dengan legendanya', () => {
+  const svg = svgs['dungeon.svg'];
+  const days = data.calendar.weeks.flatMap((week: { contributionDays: unknown[] }) => week.contributionDays);
+  const tiles = [...(svg.match(/<g id="days"[^>]*>(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect [^>]*?(fill="[^"]+"[^>]*?)\/>/g)].map(([, style]) => style);
+  const legend = [...(svg.match(/<g id="legend">(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect [^>]*?(fill="[^"]+"[^>]*?)\/>/g)].map(([, style]) => style);
+  assert.ok(tiles.length >= 364 && tiles.length <= 371, `${tiles.length} petak`);
+  assert.equal(tiles.length, days.length);
+  assert.equal(new Set(legend).size, 5);
+  const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
+  days.forEach((day: { date: string; contributionLevel: string }, i: number) =>
+    assert.equal(tiles[i], legend[LEVELS.indexOf(day.contributionLevel)], day.date));
+  assert.match(svg, />Less</);
+  assert.match(svg, />More</);
+  assert.match(svg, />2,233<\/tspan> contributions in the last year</);
+});
+
+test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
+  const svg = svgs['dungeon.svg'];
+  const right = Math.max(...[...svg.matchAll(/<rect x="(\d+)" y="\d+" width="13"/g)].map(([, x]) => Number(x) + 13));
+  const labels = [...svg.matchAll(/<text x="(\d+)" y="84" font-size="12"[^>]*>(\w+)</g)];
+  assert.ok(labels.length >= 10, `${labels.length} label`);
+  for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
+});
+
+test('peta dungeon di README mengarah ke https://erlangga.web.id', () => {
+  assert.match(readme, /<a href="https:\/\/erlangga\.web\.id"><img src="assets\/dungeon\.svg\?v=[0-9a-f]{8}"/);
+});
+
+const runMain = (args: string[], env: Record<string, string>, preload = '') => {
   const dir = mkdtempSync(join(tmpdir(), 'profile-'));
+  cpSync(new URL('.', import.meta.url), join(dir, 'generator'), { recursive: true });
+  const flags = preload ? ['--import', `data:text/javascript,${encodeURIComponent(preload)}`] : [];
+  const run = spawnSync(process.execPath, [...flags, join(dir, 'generator', 'main.ts'), ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PROFILE_TOKEN: '', GITHUB_TOKEN: '', ...env },
+  });
+  return { dir, run };
+};
+
+test('node main.ts --fixture menulis semua SVG ke assets/ dan README.md dari fixture', () => {
+  const { dir, run } = runMain(['--fixture'], {});
   try {
-    cpSync(new URL('.', import.meta.url), join(dir, 'generator'), { recursive: true });
-    const run = spawnSync(process.execPath, [join(dir, 'generator', 'main.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), readme);
     assert.deepEqual(readdirSync(join(dir, 'assets')).sort(), Object.keys(svgs).sort());
     for (const [file, svg] of Object.entries(svgs)) assert.equal(readFileSync(join(dir, 'assets', file), 'utf8'), svg, file);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tanpa token atau saat API gagal, main.ts keluar non-zero dengan pesan jelas tanpa menyentuh README', () => {
+  const cases = [
+    { env: {}, preload: '', message: /PROFILE_TOKEN or GITHUB_TOKEN/ },
+    { env: { GITHUB_TOKEN: 't' }, preload: `globalThis.fetch=async()=>new Response('{"message":"Bad credentials"}',{status:401})`, message: /HTTP 401.*Bad credentials/ },
+    { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>Response.json({data:{user:null},errors:[{message:'Could not resolve to a User'}]})`, message: /Could not resolve to a User/ },
+    { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>Response.json({data:{user:null},errors:[]})`, message: /user Erlangga15 not found/ },
+    { env: { PROFILE_TOKEN: 't' }, preload: `globalThis.fetch=async()=>{throw new TypeError('fetch failed',{cause:new Error('getaddrinfo ENOTFOUND')})}`, message: /fetch failed.*ENOTFOUND/ },
+  ];
+  for (const { env, preload, message } of cases) {
+    const { dir, run } = runMain([], env, preload);
+    try {
+      assert.notEqual(run.status, 0, `${message}: ${run.stdout}`);
+      assert.match(run.stderr, message);
+      assert.match(run.stderr, /README\.md and assets\/ were not changed/);
+      assert.ok(!existsSync(join(dir, 'README.md')), 'README ditulis');
+      assert.ok(!existsSync(join(dir, 'assets')), 'assets ditulis');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
