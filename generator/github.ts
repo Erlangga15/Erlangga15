@@ -65,7 +65,7 @@ async function fetchWith(token: string, login: string): Promise<Data> {
   }
   const user = data.user;
   const repos = (await ownRepos(token, login)).filter((repo) => !repo.isFork);
-  const events = await request(token, `https://api.github.com/users/${login}/events/public?per_page=10`);
+  const events = await request(token, `https://api.github.com/users/${login}/events/public?per_page=30`);
   return {
     now: new Date().toISOString(),
     allTime: years.reduce((sum, y) => sum + user[`y${y}`].contributionCalendar.totalContributions, 0),

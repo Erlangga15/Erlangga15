@@ -145,7 +145,7 @@ function statusRow(year: string, shift: string, event: string) {
     `<rect class="pulse" x="${ex + 12}" y="241" width="6" height="6" fill="${C.amber}"/></g>`;
 }
 
-function header(data: Stats, config: Config, { createdAt, event }: Data) {
+function header(stats: Stats, config: Config, { createdAt, event }: Data) {
   const h = 276;
   const torch = (cx: number, late: string) =>
     `<circle class="glow${late}" cx="${cx}" cy="92" r="130" fill="url(#glow)"/>` +
@@ -155,7 +155,7 @@ function header(data: Stats, config: Config, { createdAt, event }: Data) {
   const tagWidth = config.tagline.length * 16 * ADVANCE;
   const tagX = W / 2 - (tagWidth + 13) / 2;
   const segments = 20;
-  const filled = Math.floor((data.xp / data.xpNext) * segments);
+  const filled = Math.floor((stats.xp / stats.xpNext) * segments);
   const barX = W / 2 - (segments * 19 - 3) / 2;
   const bar = Array.from({ length: segments }, (_, i) =>
     `<rect x="${barX + i * 19 + 0.5}" y="204.5" width="15" height="9" fill="${i < filled ? C.teal : C.panel}" stroke="${i < filled ? C.teal : C.line}"/>`,
@@ -165,12 +165,12 @@ function header(data: Stats, config: Config, { createdAt, event }: Data) {
     wall(W, h, torch(104, '') + torch(W - 104, ' late')) +
     text(W / 2 + 3, 115, 48, C.line, name, nameAttrs) +
     text(W / 2, 112, 48, C.fg, name, nameAttrs) +
-    text(W / 2, 148, 17, C.amber, `LV.${data.level} ${config.class.toUpperCase()}`, ' text-anchor="middle" font-weight="700" letter-spacing="4"') +
+    text(W / 2, 148, 17, C.amber, `LV.${stats.level} ${config.class.toUpperCase()}`, ' text-anchor="middle" font-weight="700" letter-spacing="4"') +
     text(tagX, 182, 16, C.mute, config.tagline, ` textLength="${tagWidth}"`) +
     `<rect class="cursor" x="${tagX + tagWidth + 4}" y="168" width="9" height="17" fill="${C.teal}"/>` +
     text(barX - 12, 213, 12, C.teal, 'XP', ' text-anchor="end" font-weight="700" letter-spacing="1"') +
     bar +
-    text(barX + segments * 19 + 9, 213, 12, C.mute, `${data.xp} / ${data.xpNext}`) +
+    text(barX + segments * 19 + 9, 213, 12, C.mute, `${stats.xp} / ${stats.xpNext}`) +
     statusRow(createdAt.slice(0, 4), config.class, event),
     HEADER_CSS,
   );
@@ -250,7 +250,7 @@ function quest(name: string, description: string, language: string, stars: numbe
   const lines = wrap(description, 50);
   const shown = [lines[0], lines.slice(1).join(' ')].filter(Boolean).map((line) => clip(line, 50));
   const ink = status === 'BERJALAN' ? C.teal : C.mute;
-  const badgeW = Math.round(status.length * 8.6 + 20);
+  const statusW = Math.round(status.length * 8.6 + 20);
   const starX = Math.round(44 + language.length * 13 * ADVANCE + 24);
   return svg(QW, QH,
     panel(QW, QH) +
@@ -262,8 +262,8 @@ function quest(name: string, description: string, language: string, stars: numbe
     text(44, 144, 13, C.mute, language) +
     pixels(STAR, starX, 135, 2, { '#': C.amber }) +
     text(starX + 16, 144, 13, C.fg, count(stars)) +
-    `<rect x="${454 - badgeW + 0.5}" y="128.5" width="${badgeW - 1}" height="23" rx="3" fill="none" stroke="${ink}"/>` +
-    text(454 - badgeW / 2, 144, 11, ink, status, ' text-anchor="middle" letter-spacing="2"'),
+    `<rect x="${454 - statusW + 0.5}" y="128.5" width="${statusW - 1}" height="23" rx="3" fill="none" stroke="${ink}"/>` +
+    text(454 - statusW / 2, 144, 11, ink, status, ' text-anchor="middle" letter-spacing="2"'),
   );
 }
 

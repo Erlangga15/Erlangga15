@@ -65,7 +65,7 @@ const fakeApi = (opts: { viewer?: string; reject?: string; status?: number } = {
     const body = init.body ?? '';
     calls.push({ url, token, body });
     if (token === opts.reject) return new Response('{"message":"Bad credentials"}', { status: opts.status ?? 401 });
-    if (url.endsWith('/users/Erlangga15/events/public?per_page=10')) return Response.json(api.events);
+    if (url.endsWith('/users/Erlangga15/events/public?per_page=30')) return Response.json(api.events);
     if (body.includes('viewer { login }')) return Response.json({ data: { viewer: { login: opts.viewer ?? 'Erlangga15' } } });
     if (body.includes('pageInfo')) {
       const { cursor } = JSON.parse(body).variables;
