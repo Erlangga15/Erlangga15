@@ -16,7 +16,7 @@ type Repo = {
 export type Data = {
   now: string;
   allTime: number;
-  calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionLevel: Level }[] }[] };
+  calendar: { totalContributions: number; weeks: { contributionDays: { date: string; contributionCount: number; contributionLevel: Level }[] }[] };
   pinned: Repo[];
   recent: Repo[];
 };
@@ -147,13 +147,13 @@ function header(data: Stats, config: Config) {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const count = (n: number) => n.toLocaleString('en-US');
+const tile = (x: number, y: number, level: Level, attrs = '') => `<rect${attrs} x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
 
 function dungeon(calendar: Data['calendar']) {
   const h = 262;
   const x0 = 70;
   const y0 = 94;
   const step = 16;
-  const tile = (x: number, y: number, level: Level) => `<rect x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
   const right = x0 + calendar.weeks.length * step - 3;
   const months = calendar.weeks.map(({ contributionDays: [first] }, i) => {
     const month = new Date(first.date).getUTCMonth();
@@ -341,7 +341,48 @@ const questBody = (q: Quest | undefined) =>
       `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on <span class="nw">GitHub${px(ARROW, { '#': C.teal })}</span></a>`
     : heading(px(LOCK, { '#': C.mute }), 'Locked quest') + '<p class="desc">A new public repo unlocks this slot.</p>';
 
-function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total: number) {
+const contributions = (n: number) => `${count(n)} contribution${n === 1 ? '' : 's'}`;
+
+function calendarGrid({ totalContributions, weeks }: Data['calendar']) {
+  const bands = 3;
+  const per = Math.ceil(weeks.length / bands);
+  const [gut, top, band] = [34, 20, 20 + 7 * 16 + 14];
+  const at = (i: number) => [gut + (i % per) * 16, Math.floor(i / per) * band + top];
+  const month = (i: number) => new Date(weeks[Math.min(i, weeks.length - 1)].contributionDays[0].date).getUTCMonth();
+  const labels = weeks.map((_, i) => {
+    const [x, y] = at(i);
+    const show = i % per ? month(i) !== month(i - 1) : month(i) === month(i + 2);
+    return show && x + MONTHS[month(i)].length * 14 * ADVANCE <= gut + per * 16 ? text(x, y - 7, 14, C.mute, MONTHS[month(i)]) : '';
+  }).join('') + Array.from({ length: bands }, (_, b) => ['Mon', 'Wed', 'Fri'].map((day, j) => text(0, b * band + top + (j * 2 + 1) * 16 + 11, 13, C.mute, day)).join('')).join('');
+  const last = weeks.at(-1)?.contributionDays.at(-1)?.date;
+  const rows = [0, 1, 2, 3, 4, 5, 6].map((weekday) => '<g role="row">' + weeks.flatMap(({ contributionDays }, i) =>
+    contributionDays.filter(({ date }) => new Date(date).getUTCDay() === weekday).map(({ date, contributionCount, contributionLevel }) => {
+      const [x, y] = at(i);
+      return tile(x, y + weekday * 16, contributionLevel,
+        ` role="gridcell" tabindex="${date === last ? 0 : -1}" data-date="${esc(date)}" aria-label="${esc(`${contributions(contributionCount)} on ${date}`)}"`);
+    })).join('') + '</g>');
+  return `<p class="desc total"><b>${count(totalContributions)}</b> contributions in the last year</p>` +
+    `<svg class="cal" viewBox="0 0 ${gut + per * 16 - 3} ${bands * band - 14}" role="grid" aria-label="Contributions per day in the last year" aria-live="off">` +
+    `<g aria-hidden="true">${labels}</g>${rows.join('')}</svg>` +
+    `<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count.</p><p class="key">Less<svg viewBox="0 0 77 13">` +
+    (Object.keys(TILE) as Level[]).map((level, i) => tile(i * 16, 0, level)).join('') +
+    '</svg>More</p></div>';
+}
+
+const GRID_JS =
+  `{const cellOf=(el)=>el.getAttribute('role')==='gridcell'?el:null;` +
+  `const read=(cell)=>{panel.querySelector('.day').textContent=cell.getAttribute('aria-label')};` +
+  `panel.addEventListener('pointerover',(event)=>{const cell=cellOf(event.target);if(cell)read(cell)});` +
+  `panel.addEventListener('focusin',(event)=>{const cell=cellOf(event.target);if(!cell)return;` +
+  `panel.querySelector('[role="gridcell"][tabindex="0"]').tabIndex=-1;cell.tabIndex=0;read(cell)});` +
+  `const STEP={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1};` +
+  `panel.addEventListener('keydown',(event)=>{const cell=cellOf(event.target),step=STEP[event.key];if(!cell||event.altKey||event.ctrlKey||event.metaKey)return;` +
+  `if(event.key==='Home'||event.key==='End'){event.preventDefault();cell.parentNode[event.key==='Home'?'firstElementChild':'lastElementChild'].focus();return}` +
+  `if(!step)return;event.preventDefault();` +
+  `const day=new Date(cell.getAttribute('data-date'));if(Math.abs(step)===1&&day.getUTCDay()===(step>0?6:0))return;` +
+  `day.setUTCDate(day.getUTCDate()+step);panel.querySelector('[data-date="'+day.toISOString().slice(0,10)+'"]')?.focus()})}`;
+
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], calendar: Data['calendar']) {
   const rooms: Room[] = [
     ...quests.map((q, i) => ({
       id: `quest-${i + 1}`,
@@ -378,7 +419,8 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
       id: 'arena', label: 'Arena', name: 'Arena: contributions', x: 23, y: 12, w: 9,
       icon: [FLAME, { a: C.amber, f: C.fg }],
       body: heading(px(FLAME, { a: C.amber, f: C.fg }), 'Arena') +
-        `<dl class="stats"><div><dt>Contributions</dt><dd>${count(total)} in the last year</dd></div>` +
+        calendarGrid(calendar) +
+        `<dl class="stats">` +
         `<div><dt>Level</dt><dd>${stats.level} ${esc(config.class)}</dd></div>` +
         `<div><dt>XP</dt><dd>${stats.xp} / ${stats.xpNext}</dd></div></dl>` +
         `<svg class="xp" viewBox="0 0 79 3" aria-hidden="true">` +
@@ -460,7 +502,14 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `.links a:hover{border-color:var(--teal)}` +
     `.links .px{height:1.3em}` +
     `.links b{display:block;color:var(--amber);font-size:.75rem;letter-spacing:.15em;text-transform:uppercase}` +
-    `.stats{margin:0 0 16px}.stats div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}` +
+    `.total{text-wrap:balance}.total b{color:var(--fg)}` +
+    `.cal{display:block;width:100%;height:auto}` +
+    `.cal [role=gridcell]{outline:none;stroke-width:2px;vector-effect:non-scaling-stroke;-webkit-tap-highlight-color:transparent}` +
+    `.cal [role=gridcell]:hover{stroke:var(--mute)}` +
+    `.cal [role=gridcell]:focus-visible{stroke:var(--amber)}.cal [fill="${C.amber}"]:focus-visible{stroke:var(--fg)}` +
+    `.cal-foot{display:flex;flex-wrap:wrap-reverse;justify-content:space-between;gap:4px 16px;margin:10px 0 20px;font-size:.85rem}` +
+    `.cal-foot p{margin:0}.key{display:flex;gap:6px;align-items:center;color:var(--mute)}.key svg{height:.8em;width:auto}` +
+    `.stats{margin:0 0 16px;border-top:1px solid var(--line)}.stats div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}` +
     `.stats dt{color:var(--mute);flex:none}.stats dd{margin:0;font-weight:700;text-align:end}` +
     `.xp{display:block;width:100%;height:auto;margin:0 0 8px}` +
     `footer{margin-top:clamp(28px,5vw,48px);font-size:.85rem}`;
@@ -487,7 +536,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], total
     `<main>${map}\n<section id="panel" class="panel" aria-live="polite">${rooms.find((r) => r.id === 'hall')?.body}</section></main>\n` +
     rooms.map((r) => `<template id="room-${r.id}">${r.body}</template>`).join('\n') + '\n' +
     `<footer><p>${FOOTER} <a href="https://github.com/${LOGIN}">Back to github.com/${LOGIN}</a></p></footer>\n` +
-    `<script>${script}</script>\n</body>\n</html>\n`;
+    `<script>${script}${GRID_JS}</script>\n</body>\n</html>\n`;
 }
 
 const tag = ({ file, svg, alt, width, href }: Image) => {
@@ -540,6 +589,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
-    page: page(config, stats, slots, data.calendar.totalContributions),
+    page: page(config, stats, slots, data.calendar),
   };
 }

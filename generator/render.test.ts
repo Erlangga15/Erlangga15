@@ -451,6 +451,54 @@ test('panel quest memuat nama, deskripsi, bahasa, bintang, status dan link repo;
   assert.equal(roomsOf(out)[1]['aria-label'], 'Quest 2: locked');
 });
 
+type Day = { date: string; contributionCount: number; contributionLevel: string };
+const days: Day[] = data.calendar.weeks.flatMap((week: { contributionDays: Day[] }) => week.contributionDays);
+const cellsOf = (html: string) => [...html.matchAll(/<rect [^>]*role="gridcell"[^>]*>/g)].map(([tag]) => attrsOf(tag));
+const dateOf = (cell: Record<string, string>) => cell['aria-label'].split(' on ')[1];
+
+test('panel Arena menggambar grid setahun: 7 baris hari × kolom minggu, satu petak per hari bertanggal dan berjumlah, plus total setahun', () => {
+  const arena = panelOf(page, 'arena');
+  assert.match(arena, /<svg [^>]*role="grid"[^>]*aria-label="[^"]+" aria-live="off"/, '369 label petak tidak boleh ikut diumumkan panel aria-live');
+  const rows = [...arena.matchAll(/<g role="row">([\s\S]*?)<\/g>/g)].map(([, row]) => cellsOf(row));
+  assert.equal(rows.length, 7);
+  rows.forEach((row, weekday) => row.forEach((cell) => assert.equal(new Date(dateOf(cell)).getUTCDay(), weekday, dateOf(cell))));
+  const cells = new Map(rows.flat().map((cell) => [dateOf(cell), cell]));
+  assert.equal(cells.size, days.length);
+  assert.ok(days.some((day) => day.contributionCount === 1) && days.some((day) => day.contributionCount > 1));
+  const tiles = [...(svgs['dungeon.svg'].match(/<g id="days"[^>]*>(.*?)<\/g>/)?.[1] ?? '').matchAll(/<rect [^>]*?(fill="[^"]+"[^>]*?)\/>/g)].map(([, style]) => style);
+  const columns = data.calendar.weeks.map((week: { contributionDays: Day[] }) => [...new Set(week.contributionDays.map((day) => {
+    const cell = cells.get(day.date)!;
+    assert.equal(cell['aria-label'], `${day.contributionCount} contribution${day.contributionCount === 1 ? '' : 's'} on ${day.date}`);
+    const style = `fill="${cell.fill}"${cell['fill-opacity'] ? ` fill-opacity="${cell['fill-opacity']}"` : ''}`;
+    assert.equal(style, tiles[days.indexOf(day)], `${day.date} beda warna dengan README`);
+    return `${cell.x},${Number(cell.y) - new Date(day.date).getUTCDay() * 16}`;
+  }))]);
+  for (const column of columns) assert.equal(column.length, 1, `satu minggu harus satu kolom: ${column}`);
+  assert.equal(new Set(columns.flat()).size, data.calendar.weeks.length);
+  assert.match(textOf(arena), /2,233 contributions in the last year/);
+});
+
+test('jumlah per hari tidak mengubah README.md maupun assets', () => {
+  const other = structuredClone(data);
+  for (const week of other.calendar.weeks) for (const day of week.contributionDays) day.contributionCount += 1000;
+  const out = render(other, config);
+  assert.notEqual(out.page, page);
+  assert.equal(out.readme, readme);
+  assert.deepEqual(out.svgs, svgs);
+});
+
+test('petak dan legenda dungeon tetap <rect> 13×13 rx 2 tanpa atribut grid halaman', () => {
+  const rects = (svgs['dungeon.svg'].match(/<g id="(?:days|legend)"[^>]*>.*?<\/g>/g) ?? []).join('').match(/<rect [^>]*\/>/g) ?? [];
+  assert.equal(rects.length, days.length + 5);
+  for (const rect of rects) assert.match(rect, /^<rect x="\d+" y="\d+" width="13" height="13" rx="2" fill="#[0-9a-f]{6}"( fill-opacity="0\.[36]")?\/>$/);
+});
+
+test('query GraphQL meminta contributionCount per hari', () => {
+  const { dir, run } = runMain([], { PROFILE_TOKEN: 't' }, `globalThis.fetch=async(url,init)=>{console.error(init.body);return new Response('down',{status:503})}`);
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(run.stderr, /contributionDays \{ date contributionCount contributionLevel \}/);
+});
+
 test('panel Armory memuat setiap item inventory dengan rarity-nya, Hall memuat bio dan 4 link connect, Arena memuat ringkasan', () => {
   const armory = textOf(panelOf(page, 'armory'));
   assert.match(armory, /10 items/);
@@ -494,6 +542,10 @@ const runPage = (html: string, width: number, reduce = false) => {
     switchedAt: [] as number[],
     replaceChildren(node: string) { this.html = node; this.switchedAt.push(hero.moves.length); },
     scrollIntoView(...args: unknown[]) { this.scrolls.push(args); },
+    on: {} as Record<string, (event: object) => void>,
+    addEventListener(type: string, handler: (event: object) => void) { this.on[type] = handler; },
+    nodes: [] as { matches: (selector: string) => boolean }[],
+    querySelector(selector: string) { return this.nodes.find((node) => node.matches(selector)) ?? null; },
   };
   const timers: { fn: () => void; ms: number }[] = [];
   const delays: number[] = [];
@@ -636,6 +688,70 @@ test('di lebar 390 px memilih ruang men-scroll panel ke tampilan tanpa animasi; 
   desktop.room('armory').fire('click');
   desktop.run();
   assert.deepEqual(desktop.panel.scrolls, []);
+});
+
+test('hover, fokus dan tombol panah pada petak Arena menampilkan jumlah dan tanggalnya; hanya satu petak di urutan Tab', () => {
+  const { panel } = runPage(page, 1280);
+  panel.html = panelOf(page, 'arena');
+  assert.match(panel.html, /<div class="cal-foot" aria-hidden="true"><p class="day">Pick a day to see its count\.<\/p>/);
+  const readout = { textContent: '', matches: (selector: string) => selector === '.day' };
+  type Cell = { tabIndex: number; parentNode: { firstElementChild?: Cell; lastElementChild?: Cell }; getAttribute(key: string): string | null; matches(selector: string): boolean; focus(): void };
+  const cells = [...panel.html.matchAll(/<g role="row">([\s\S]*?)<\/g>/g)].flatMap(([, row]) => {
+    const parentNode: Cell['parentNode'] = {};
+    const children = cellsOf(row).map((attrs): Cell => ({
+      tabIndex: Number(attrs.tabindex),
+      parentNode,
+      getAttribute(key) { return key === 'tabindex' ? String(this.tabIndex) : attrs[key] ?? null; },
+      matches(selector) { return [...selector.matchAll(/\[([\w-]+)="?([^"\]]*)"?\]/g)].every(([, key, value]) => this.getAttribute(key) === value); },
+      focus() { panel.on.focusin({ target: this }); },
+    }));
+    Object.assign(parentNode, { firstElementChild: children[0], lastElementChild: children.at(-1) });
+    return children;
+  });
+  panel.nodes = [readout, ...cells];
+  const on = (date: string) => cells.find((cell) => cell.getAttribute('aria-label')!.endsWith(` on ${date}`))!;
+  const tabbable = () => cells.filter((cell) => cell.tabIndex === 0).map((cell) => cell.getAttribute('aria-label'));
+  assert.deepEqual(tabbable(), ['0 contributions on 2026-12-10']);
+
+  panel.on.pointerover({ target: on('2026-01-01') });
+  assert.equal(readout.textContent, '3 contributions on 2026-01-01');
+  panel.on.pointerover({ target: { getAttribute: () => null } });
+  assert.equal(readout.textContent, '3 contributions on 2026-01-01');
+
+  on('2026-01-01').focus();
+  assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01']);
+  const press = (key: string, mods = {}) => {
+    let prevented = false;
+    panel.on.keydown({ key, ...mods, target: cells.find((cell) => cell.tabIndex === 0), preventDefault: () => { prevented = true; } });
+    return prevented;
+  };
+  for (const [key, mod] of [['ArrowLeft', 'altKey'], ['ArrowRight', 'metaKey'], ['Home', 'ctrlKey'], ['End', 'ctrlKey']]) {
+    assert.ok(!press(key, { [mod]: true }), `${mod}+${key} milik browser`);
+    assert.deepEqual(tabbable(), ['3 contributions on 2026-01-01'], `${mod}+${key}`);
+  }
+  assert.ok(press('ArrowRight', { shiftKey: true }), 'Shift tetap menggerakkan grid');
+  assert.equal(dateOf({ 'aria-label': readout.textContent }), '2026-01-08', 'Shift+ArrowRight');
+  on('2026-01-01').focus();
+  for (const [key, date] of [['ArrowRight', '2026-01-08'], ['ArrowDown', '2026-01-09'], ['ArrowUp', '2026-01-08'], ['ArrowLeft', '2026-01-01']]) {
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, key);
+    assert.deepEqual(tabbable(), [readout.textContent], key);
+  }
+  on('2025-12-07').focus();
+  assert.ok(press('ArrowLeft'));
+  assert.ok(press('ArrowUp'));
+  assert.equal(readout.textContent, '9 contributions on 2025-12-07');
+  for (const [date, key] of [['2026-01-03', 'ArrowDown'], ['2026-01-04', 'ArrowUp']]) {
+    on(date).focus();
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} tidak keluar dari kolom minggu ${date}`);
+  }
+  on('2026-06-10').focus();
+  for (const [key, date] of [['Home', '2025-12-10'], ['End', '2026-12-09']]) {
+    assert.ok(press(key), key);
+    assert.equal(dateOf({ 'aria-label': readout.textContent }), date, `${key} ke petak ${key === 'Home' ? 'pertama' : 'terakhir'} baris Rabu`);
+  }
+  assert.ok(!press('a'));
 });
 
 test('halaman hanya memakai warna palet Senja', () => {
