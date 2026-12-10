@@ -166,8 +166,13 @@ test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
   for (const [, x, month] of labels) assert.ok(Number(x) + month.length * 12 * 0.6 <= right, `${month} di x=${x}`);
 });
 
-test('peta dungeon di README mengarah ke https://erlangga.web.id', () => {
-  assert.match(readme, /<a href="https:\/\/erlangga\.web\.id"><img src="assets\/dungeon\.svg\?v=[0-9a-f]{8}"/);
+test('header dan peta dungeon di README mengarah ke halaman Pages, alt dan label dungeon menyebut tujuannya', () => {
+  for (const file of ['header', 'dungeon']) {
+    assert.match(readme, new RegExp(`<a href="https://erlangga15\\.github\\.io/Erlangga15/"><img src="assets/${file}\\.svg\\?v=[0-9a-f]{8}"`), file);
+  }
+  assert.match(images[1].alt, /Opens the interactive dungeon map at erlangga15\.github\.io\/Erlangga15\.$/);
+  assert.match(svgs['dungeon.svg'], />erlangga15\.github\.io\/Erlangga15</);
+  assert.ok(!svgs['dungeon.svg'].includes('erlangga.web.id'));
 });
 
 test('inventory menggambar setiap item config beserta rarity-nya', () => {
@@ -305,12 +310,23 @@ test('render gagal membiarkan assets/ dan README.md lama utuh', () => {
 
 const workflow = readFileSync(new URL('../.github/workflows/profile.yml', import.meta.url), 'utf8');
 
-test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents: write', () => {
+test('workflow: cron 6 jam, workflow_dispatch, push dengan path filter generator, token PROFILE_TOKEN || github.token, izin hanya contents, pages dan id-token write', () => {
   for (const value of ['0 */6 * * *', 'workflow_dispatch', 'generator/**', 'secrets.PROFILE_TOKEN || github.token']) {
     assert.ok(workflow.includes(value), value);
   }
   assert.equal(workflow.match(/permissions:/g)?.length, 1);
-  assert.equal(workflow.match(/^ +\w+: (?:write|read|none)$/gm)?.join(), '  contents: write');
+  assert.equal(workflow.match(/^ +[\w-]+: (?:write|read|none)$/gm)?.join(), '  contents: write,  pages: write,  id-token: write');
+});
+
+test('workflow: setiap run membangun site/ lalu mengunggah dan men-deploy-nya ke GitHub Pages lewat environment github-pages', () => {
+  assert.doesNotMatch(workflow, /^\s+(?:-\s+)?if:/m);
+  const order = ['node generator/main.ts', 'name: Commit changes', 'actions/upload-pages-artifact@v5', 'actions/deploy-pages@v5'];
+  const at = order.map((value) => workflow.indexOf(value));
+  assert.ok(at.every((i) => i > 0), order.filter((_, i) => at[i] < 0).join());
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  assert.match(workflow, /upload-pages-artifact@v5\n\s+with:\n\s+path: site\/?\n/);
+  assert.match(workflow, /environment:\n\s+name: github-pages\n\s+url: \$\{\{ steps\.deployment\.outputs\.page_url \}\}/);
+  assert.match(workflow, /id: deployment\n\s+uses: actions\/deploy-pages@v5/);
 });
 
 test('workflow: checkout mengambil ujung branch agar run antrean tidak ditolak saat push', () => {
@@ -345,6 +361,7 @@ test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat as
     writeFileSync(join(work, 'assets', 'header.svg'), 'a');
     writeFileSync(join(work, 'assets', 'connect-old.svg'), 'old');
     writeFileSync(join(work, 'README.md'), 'r');
+    writeFileSync(join(work, '.gitignore'), 'site/\n');
     git(work, 'add', '-A');
     git(work, 'commit', '-qm', 'init');
     git(work, 'push', '-q', '-u', 'origin', 'HEAD');
@@ -358,11 +375,14 @@ test('langkah commit workflow dilewati tanpa diff, dan commit serta push saat as
 
     writeFileSync(join(work, 'assets', 'header.svg'), 'b');
     rmSync(join(work, 'assets', 'connect-old.svg'));
+    mkdirSync(join(work, 'site'));
+    writeFileSync(join(work, 'site', 'index.html'), 'page');
+    writeFileSync(join(work, 'stray.txt'), 'x');
     const changed = step();
     assert.equal(changed.status, 0, changed.stderr);
     assert.notEqual(remoteHead(), before);
     assert.equal(git(dir, '--git-dir=remote.git', 'log', '-1', '--format=%an'), 'github-actions[bot]');
-    assert.equal(git(dir, '--git-dir=remote.git', 'ls-tree', '-r', '--name-only', 'HEAD'), 'README.md\nassets/header.svg');
+    assert.equal(git(dir, '--git-dir=remote.git', 'ls-tree', '-r', '--name-only', 'HEAD'), '.gitignore\nREADME.md\nassets/header.svg');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
