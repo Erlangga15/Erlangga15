@@ -58,6 +58,14 @@
       { "contributionDays":[{"date":"2026-12-06","contributionLevel":"FIRST_QUARTILE"},{"date":"2026-12-07","contributionLevel":"FOURTH_QUARTILE"},{"date":"2026-12-08","contributionLevel":"FIRST_QUARTILE"},{"date":"2026-12-09","contributionLevel":"SECOND_QUARTILE"},{"date":"2026-12-10","contributionLevel":"NONE"}] }
     ]
   },
+  "now": "2026-12-10T06:00:00Z",
   "pinned": [],
-  "recent": []
+  "recent": [
+    {"name":"Erlangga15","url":"https://github.com/Erlangga15/Erlangga15","description":"Config files for my GitHub profile.","primaryLanguage":null,"stargazerCount":0,"pushedAt":"2026-12-09T21:54:50Z","isFork":false},
+    {"name":"HexaDash-Template","url":"https://github.com/Erlangga15/HexaDash-Template","description":null,"primaryLanguage":{"name":"TypeScript"},"stargazerCount":0,"pushedAt":"2026-07-16T13:59:11Z","isFork":false},
+    {"name":"vibecode-pro-max-kit","url":"https://github.com/Erlangga15/vibecode-pro-max-kit","description":"Your AI forgets. This remembers. Spec-driven coding harness for vibecoders, product owners, CEOs and real builders — self-improving context memory, 15 agents, 33 skills working with /goal, agent-team, & workflow on autopilot loops.","primaryLanguage":{"name":"JavaScript"},"stargazerCount":0,"pushedAt":"2026-07-07T22:59:11Z","isFork":true},
+    {"name":"PortfolioWebsite-ReactVite","url":"https://github.com/Erlangga15/PortfolioWebsite-ReactVite","description":"PortfolioWebsite-LandingPage","primaryLanguage":{"name":"TypeScript"},"stargazerCount":0,"pushedAt":"2024-10-07T02:21:55Z","isFork":false},
+    {"name":"DTI-FrontEndDevelopment","url":"https://github.com/Erlangga15/DTI-FrontEndDevelopment","description":"FrontEndDevelopment","primaryLanguage":{"name":"HTML"},"stargazerCount":0,"pushedAt":"2024-09-26T01:23:15Z","isFork":false},
+    {"name":"DTI-Java-Git","url":"https://github.com/Erlangga15/DTI-Java-Git","description":"This repo was used to learn Java and Git during the DTI Bootcamp","primaryLanguage":{"name":"Java"},"stargazerCount":0,"pushedAt":"2024-09-17T14:33:26Z","isFork":false}
+  ]
 }

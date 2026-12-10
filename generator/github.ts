@@ -28,6 +28,7 @@ export async function fetchData(token: string, login: string): Promise<Data> {
   }
   const user = data.user;
   return {
+    now: new Date().toISOString(),
     allTime: years.reduce((sum, y) => sum + user[`y${y}`].contributionCalendar.totalContributions, 0),
     calendar: user.contributionsCollection.contributionCalendar,
     pinned: user.pinnedItems.nodes.filter((repo: { isPrivate: boolean }) => !repo.isPrivate),

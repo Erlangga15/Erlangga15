@@ -14,10 +14,15 @@ const { svgs, readme } = render(data, config);
 const images = [...readme.matchAll(/<img src="assets\/([\w-]+\.svg)\?v=[0-9a-f]{8}" width="[\d%]+" alt="([^"]+)">/g)]
   .map(([, file, alt]) => ({ file, alt }));
 
-test('README memuat header, dungeon, about, 4 connect dan footer berurutan dengan alt yang bermakna', () => {
+test('README memuat header, dungeon, inventory, 4 quest, about, 4 connect dan footer berurutan dengan alt yang bermakna', () => {
   assert.deepEqual(images.map((i) => i.file), [
     'header.svg',
     'dungeon.svg',
+    'inventory.svg',
+    'quest-1.svg',
+    'quest-2.svg',
+    'quest-3.svg',
+    'quest-4.svg',
     'about.svg',
     'connect-email.svg',
     'connect-linkedin.svg',
@@ -26,7 +31,8 @@ test('README memuat header, dungeon, about, 4 connect dan footer berurutan denga
     'footer.svg',
   ]);
   assert.deepEqual(Object.keys(svgs).sort(), images.map((i) => i.file).sort());
-  const [header, dungeon, about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
+  const [header, dungeon, inventory, , , , , about, email, linkedin, portfolio, instagram, footer] = images.map((i) => i.alt);
+  assert.match(inventory, /^Inventory of 10 items: JavaScript \(legendary\), TypeScript \(legendary\), .*, FastAPI \(common\)\.$/);
   assert.match(header, /Erlangga Hendrika, level 6 Web Developer/);
   assert.match(header, /XP 76 of 500/);
   assert.match(dungeon, /2,233 contributions in the last year/);
@@ -71,8 +77,9 @@ test('setiap SVG well-formed, hanya memakai palet Senja, dan animasinya mati pad
 
 test('SVG tetap well-formed saat teks config memuat & < > " \'', () => {
   const nasty = `Tom & <Jerry> "say" 'hi'`;
-  const out = render(data, {
+  const out = render({ ...data, pinned: [{ ...data.recent[1], name: nasty, description: nasty }], recent: [] }, {
     ...config,
+    inventory: [{ name: nasty, rarity: 'RARE' }],
     name: nasty,
     class: nasty,
     tagline: nasty,
@@ -149,6 +156,85 @@ test('label bulan peta dungeon tidak melewati tepi kanan grid', () => {
 
 test('peta dungeon di README mengarah ke https://erlangga.web.id', () => {
   assert.match(readme, /<a href="https:\/\/erlangga\.web\.id"><img src="assets\/dungeon\.svg\?v=[0-9a-f]{8}"/);
+});
+
+test('inventory menggambar setiap item config beserta rarity-nya', () => {
+  const svg = svgs['inventory.svg'];
+  for (const { name, rarity } of config.inventory) {
+    assert.match(svg, new RegExp(`>${name.replace('.', '\\.')}</text>.*?>${rarity}</text>`), name);
+  }
+  assert.match(svg, />10</);
+  assert.throws(() => render(data, { ...config, inventory: [{ name: 'Go', rarity: 'EPIC' }] }), /Go.*EPIC.*LEGENDARY, RARE, COMMON/);
+});
+
+const repo = (name: string, extra: object = {}) => ({
+  name,
+  url: `https://github.com/Erlangga15/${name}`,
+  description: `${name} description`,
+  primaryLanguage: { name: 'TypeScript' },
+  stargazerCount: 3,
+  pushedAt: '2026-12-01T00:00:00Z',
+  isFork: false,
+  ...extra,
+});
+
+const quests = (out: { readme: string }) =>
+  [...out.readme.matchAll(/(<a href="([^"]+)">)?<img src="assets\/quest-\d\.svg\?v=[0-9a-f]{8}" width="50%" alt="([^"]+)">/g)]
+    .map(([, , href, alt]) => ({ href, alt }));
+
+test('pinned kosong: quest diisi 4 repo publik terbaru tanpa fork dan tanpa repo profil Erlangga15', () => {
+  assert.deepEqual(quests({ readme }).map((q) => q.href), [
+    'https://github.com/Erlangga15/HexaDash-Template',
+    'https://github.com/Erlangga15/PortfolioWebsite-ReactVite',
+    'https://github.com/Erlangga15/DTI-FrontEndDevelopment',
+    'https://github.com/Erlangga15/DTI-Java-Git',
+  ]);
+});
+
+test('pinned repo tampil dulu, kekurangannya diisi repo terbaru tanpa duplikat', () => {
+  const out = render({ ...data, pinned: [data.recent[1], repo('Pinned-Fork', { isFork: true })] }, config);
+  assert.deepEqual(quests(out).map((q) => q.href?.split('/').pop()), ['HexaDash-Template', 'Pinned-Fork', 'PortfolioWebsite-ReactVite', 'DTI-FrontEndDevelopment']);
+});
+
+test('hanya 2 repo yang memenuhi syarat: 2 kartu repo dan 2 kartu Locked quest tanpa link', () => {
+  const out = render({ ...data, recent: data.recent.slice(0, 4) }, config);
+  const [a, b, c, d] = quests(out);
+  assert.equal(a.href, 'https://github.com/Erlangga15/HexaDash-Template');
+  assert.equal(b.href, 'https://github.com/Erlangga15/PortfolioWebsite-ReactVite');
+  for (const locked of [c, d]) {
+    assert.equal(locked.href, undefined);
+    assert.match(locked.alt, /^Locked quest/);
+  }
+  assert.match(out.svgs['quest-3.svg'], />Locked quest</);
+  assert.doesNotMatch(out.svgs['quest-3.svg'], /BERJALAN|SELESAI/);
+});
+
+test('kartu quest: deskripsi panjang dipotong dengan elipsis, kosong jadi No description, status mengikuti batas 30 hari', () => {
+  const long = 'A very long description that keeps going well past the two lines a quest card can hold, so it must be cut short with an ellipsis instead of overflowing.';
+  const out = render({
+    ...data,
+    pinned: [
+      repo('Long', { description: long, pushedAt: '2026-11-10T06:00:00Z' }),
+      repo('Empty', { description: null, pushedAt: '2026-11-10T05:59:59Z' }),
+      repo('Blank', { description: '   ' }),
+    ],
+  }, config);
+  const longSvg = out.svgs['quest-1.svg'];
+  assert.match(longSvg, />the two lines a quest card can hold, so it must…<\/text>/);
+  assert.doesNotMatch(longSvg, /overflowing/);
+  assert.match(longSvg, />BERJALAN</);
+  assert.match(out.svgs['quest-2.svg'], />No description</);
+  assert.match(out.svgs['quest-2.svg'], />SELESAI</);
+  assert.match(out.svgs['quest-3.svg'], />No description</);
+  assert.match(quests(out)[0].alt, /^Quest Long: BERJALAN\. A very long description/);
+  assert.match(quests(out)[1].alt, /^Quest Empty: SELESAI\. No description\. TypeScript, 3 stars\.$/);
+});
+
+test('kartu quest repo menampilkan nama, bahasa dan bintang', () => {
+  const svg = render({ ...data, pinned: [repo('Starry', { stargazerCount: 1234, primaryLanguage: null })] }, config).svgs['quest-1.svg'];
+  assert.match(svg, />Starry</);
+  assert.match(svg, />1,234</);
+  assert.match(svg, />No language</);
 });
 
 const runMain = (args: string[], env: Record<string, string>, preload = '') => {
