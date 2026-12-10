@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { bestDay, streak, today, type Language } from './stats.ts';
+import { bestDay, MONTHS, monthDay, streak, today, type Language } from './stats.ts';
 
 type Link = { label: string; value: string; url: string };
 type Config = { name: string; class: string; tagline: string; about: string; connect: Link[] };
@@ -172,12 +172,10 @@ function header(stats: Stats, config: Config, { createdAt, event }: Data) {
   );
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const count = (n: number) => n.toLocaleString('en-US');
 const tile = (x: number, y: number, level: Level, attrs = '') => `<rect${attrs} x="${x}" y="${y}" width="13" height="13" rx="2" ${TILE[level]}/>`;
 
 const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`);
-const monthDay = (date: string) => `${MONTHS[new Date(date).getUTCMonth()]} ${new Date(date).getUTCDate()}`;
 
 const tally = (calendar: Data['calendar']) => {
   const { current, best } = streak(calendar);
@@ -198,7 +196,7 @@ const SKY_CSS =
   '@keyframes shoot{0%,86%{opacity:0;transform:translate(0,0)}89%{opacity:1}96%,100%{opacity:0;transform:translate(-150px,60px)}}' +
   '.drift{animation:drift 40s linear -13s infinite}@keyframes drift{0%{transform:translate(-340px,0)}100%{transform:translate(680px,0)}}' +
   '.bob{animation:bob 3.6s ease-in-out infinite}@keyframes bob{50%{transform:translate(0,5px)}}' +
-  '.sheen{animation:sheen 4.8s ease-in-out infinite}@keyframes sheen{0%,50%{transform:translate(0,0)}100%{transform:translate(290px,0)}}';
+  '.sheen{animation:sheen 9.6s ease-in-out infinite}@keyframes sheen{0%,75%{transform:translate(0,0)}100%{transform:translate(290px,0)}}';
 
 const STARS = Array.from({ length: 120 }, (_, i) => [24 + Math.round(((i * 0.7548777) % 1) * 908), 66 + Math.round(((i * 0.5698403) % 1) * 94)])
   .filter(([x, y]) => (x > 280 || y < 96) && (x < 846 || y > 110) && (x < 520 || y < 118) && (x < 712 || x > 800 || y < 72))
@@ -274,7 +272,7 @@ function dungeon(calendar: Data['calendar'], cards: ReturnType<typeof tally>) {
     (peak ? `<rect class="pulse" x="${peak.x - 2}" y="${peak.y - 2}" width="17" height="17" rx="3" fill="none" stroke="${C.amber}" stroke-width="2"/>` : '') +
     `<g id="hero"><g class="stride"><rect x="${home.x - 3}" y="${home.y - 3}" width="18" height="18" rx="3" fill="${C.bg}"/>` +
     `${pixels(HERO, home.x - 2, home.y - 2, 2, { a: C.amber, t: C.teal })}</g></g>` +
-    tile(37, legendY, 'NONE') +
+    tile(37, legendY, 'FOURTH_QUARTILE') +
     `<rect x="35" y="${legendY - 2}" width="17" height="17" rx="3" fill="none" stroke="${C.amber}" stroke-width="2"/>` +
     text(60, legendY + 10, 12, C.mute, 'Best day') +
     pixels(HERO, 140, legendY - 2, 2, { a: C.amber, t: C.teal }) +
@@ -388,7 +386,7 @@ const questOf = (repo: Repo, now: string): Quest => ({
   status: Date.parse(now) - Date.parse(repo.pushedAt) <= 30 * DAY ? 'BERJALAN' : 'SELESAI',
 });
 
-const stars = (n: number) => `${count(n)} star${n === 1 ? '' : 's'}`;
+const stars = (n: number) => `${count(n)} ${plural(n, 'star')}`;
 
 const questImage = (q: Quest | undefined, file: string): Image => {
   if (!q) return { file, svg: locked(), alt: 'Locked quest: no public repo in this slot yet.', width: '50%' };
@@ -473,7 +471,7 @@ const questBody = (q: Quest | undefined) =>
       `<a class="go" href="${esc(q.url)}">Open ${esc(q.name)} on <span class="nw">GitHub${px(ARROW, { '#': C.teal })}</span></a>`
     : heading(px(LOCK, { '#': C.mute }), 'Locked quest') + '<p class="desc">A new public repo unlocks this slot.</p>';
 
-const contributions = (n: number) => `${count(n)} contribution${n === 1 ? '' : 's'}`;
+const contributions = (n: number) => `${count(n)} ${plural(n, 'contribution')}`;
 
 function calendarGrid({ totalContributions, weeks }: Data['calendar']) {
   const bands = 3;
@@ -526,7 +524,7 @@ const armory = (languages: Language[], rows: Stat[]) =>
     `<div><dt>${esc(label)}${note ? ` · ${esc(note)}` : ''}</dt><dd>${star ? px(STAR, { '#': C.amber }) : ''}${count(value)}</dd></div>`,
   ).join('') + '</dl>';
 
-function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { calendar, createdAt, event }: Data, armoryBody: string) {
+function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { calendar, createdAt, event }: Data, armoryBody: string, cards: ReturnType<typeof tally>) {
   const rooms: Room[] = [
     ...quests.map((q, i) => ({
       id: `quest-${i + 1}`,
@@ -559,7 +557,7 @@ function page(config: Config, stats: Stats, quests: (Quest | undefined)[], { cal
       id: 'arena', label: 'Arena', name: 'Arena: contributions', x: 23, y: 12, w: 9,
       icon: [FLAME, { a: C.amber, f: C.fg }],
       body: heading(px(FLAME, { a: C.amber, f: C.fg }), 'Arena') +
-        `<dl class="cards">${tally(calendar).map(({ label, value, note }) => `<div><dt>${label}</dt><dd><b>${count(value)}</b> ${note}</dd></div>`).join('')}</dl>` +
+        `<dl class="cards">${cards.map(({ label, value, note }) => `<div><dt>${label}</dt><dd><b>${count(value)}</b> ${note}</dd></div>`).join('')}</dl>` +
         calendarGrid(calendar) +
         `<dl class="stats">` +
         `<div><dt>Level</dt><dd>${stats.level} ${esc(config.class)}</dd></div>` +
@@ -742,6 +740,6 @@ export function render(data: Data, config: Config) {
   return {
     svgs: Object.fromEntries(images.map((image) => [image.file, image.svg])),
     readme: rows.map((row) => `<p align="center">${row.map(tag).join('')}</p>`).join('\n\n') + '\n',
-    page: page(config, stats, slots, data, armory(data.languages, sheet)),
+    page: page(config, stats, slots, data, armory(data.languages, sheet), cards),
   };
 }

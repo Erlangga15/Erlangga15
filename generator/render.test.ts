@@ -224,7 +224,7 @@ test('peta dungeon menggambar satu petak per hari dengan 5 level warna yang sama
     assert.equal(tiles[i], legend[LEVELS.indexOf(day.contributionLevel)], day.date));
   assert.match(svg, />No commits</);
   assert.match(svg, />More</);
-  assert.match(svg, />Best day</);
+  assert.match(svg, /<rect x="37" y="(\d+)" width="13" height="13" rx="2" fill="#f4a63a"\/><rect x="35" y="\d+" width="17" height="17" rx="3" fill="none" stroke="#f4a63a" stroke-width="2"\/><text [^>]*>Best day</, 'contoh best day = petak level tertinggi berbingkai amber');
   assert.match(svg, />Hero = me walking my streak</);
   assert.match(svg, />2,233<\/tspan> contributions in the last year</);
 });
@@ -358,6 +358,10 @@ test('dungeon varian A: pita langit berisi bintang berkelip, bintang jatuh tiap 
   assert.match(button, /<rect [^>]*stroke="#3ec9b4"/);
   assert.match(button, /<g clip-path="url\(#button\)"><path class="sheen"/);
   assert.match(svg, /<clipPath id="button">/);
+  const [, period] = css.match(/\.sheen\{animation:sheen ([\d.]+)s ease-in-out infinite\}/) ?? [];
+  const [, rest] = keyframesOf(svg).find((f) => f.name === 'sheen')?.body.match(/^0%,(\d+)%\{transform:translate\(0,0\)\}100%\{/) ?? [];
+  assert.ok(Math.abs(Number(period) - 10) <= 0.5, `kilap muncul tiap ${period} dtk, bukan ±10 dtk`);
+  assert.ok(Math.abs(((100 - Number(rest)) / 100) * Number(period) - 2.4) <= 0.1, `sapuan kilap ${rest}% dari ${period} dtk, bukan ±2,4 dtk`);
 });
 
 test('dungeon: setiap animasi hanya opacity atau translate/scale 2D, tanpa SMIL, dan semuanya mati pada reduced motion', () => {

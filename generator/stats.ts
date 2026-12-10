@@ -4,7 +4,8 @@ export type Language = { name: string; color: string; percent: number };
 type GitHubEvent = { type: string; public: boolean; created_at: string; repo: { name: string }; payload: { action?: string; ref_type?: string; pull_request?: { merged?: boolean } } };
 
 const MUTE = '#8fa1c4';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const monthDay = (date: string) => `${MONTHS[new Date(date).getUTCMonth()]} ${new Date(date).getUTCDate()}`;
 const days = (calendar: Calendar) => calendar.weeks.flatMap((week) => week.contributionDays);
 
 export function streak(calendar: Calendar) {
@@ -53,7 +54,6 @@ const VERBS: Record<string, (p: GitHubEvent['payload']) => string> = {
 export function activeEvent(events: GitHubEvent[]) {
   const event = events.find((e) => e.type !== 'DeleteEvent');
   if (!event?.public) return 'Quietly questing';
-  const date = new Date(event.created_at);
   const verb = VERBS[event.type]?.(event.payload) ?? 'Active in';
-  return `${verb} ${event.repo.name} · ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+  return `${verb} ${event.repo.name} · ${monthDay(event.created_at)}`;
 }
