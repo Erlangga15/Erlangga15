@@ -1,6 +1,6 @@
 <p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/header.svg?v=66671d8b" width="100%" alt="Erlangga Hendrika, level 8 Web Developer. Crafting web apps and the backends behind them. XP 237 of 500 to level 9. Start 2019, shift Web Developer. Active event: Created a branch in Erlangga15/Erlangga15 · Dec 10."></a></p>
 
-<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=ff440e67" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 3,443 contributions in the last year. XP 3,443 contributions, Streak 15 days in a row (best 39), Best day 189 on Dec 10, Today 5 contributions. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
+<p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=7ac53c10" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 3,443 contributions in the last year. XP 3,443 contributions, Streak 15 days in a row (best 39), Best day 189 on Dec 10, Today 0 contributions. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
 
 <p align="center"><img src="assets/inventory.svg?v=d77694fe" width="100%" alt="Inventory. Languages by code size: TypeScript 61.0%, Python 13.5%, JavaScript 12.8%, HTML 5.5%, CSS 2.8%, Other 4.4%. Character stats: Level 8 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 446, Issues opened 32."></p>
 
