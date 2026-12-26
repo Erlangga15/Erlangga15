@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://erlangga15.github.io/Erlangga15/"><img src="assets/dungeon.svg?v=1232940f" width="100%" alt="Dungeon map of Erlangga Hendrika&#39;s GitHub activity: 3,782 contributions in the last year. XP 3,782 contributions, Streak 21 days in a row (best 39), Best day 189 on Dec 10, Today 20 contributions. Opens the interactive dungeon map at erlangga15.github.io/Erlangga15."></a></p>
 
-<p align="center"><img src="assets/inventory.svg?v=7721ef95" width="100%" alt="Inventory. Languages by code size: TypeScript 58.6%, Python 12.7%, JavaScript 12.1%, HTML 10.1%, CSS 2.4%, Other 4.1%. Character stats: Level 9 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 494, Issues opened 32."></p>
+<p align="center"><img src="assets/inventory.svg?v=975afba9" width="100%" alt="Inventory. Languages by code size: TypeScript 58.6%, Python 12.7%, JavaScript 12.1%, HTML 10.1%, CSS 2.4%, Other 4.0%. Character stats: Level 9 (Web Developer), Quests 5 (public repos), Gold 2 (stars earned), Pull requests 494, Issues opened 32."></p>
 
 <p align="center"><a href="https://github.com/Erlangga15/HexaDash-Template"><img src="assets/quest-1.svg?v=a92c9114" width="50%" alt="Quest HexaDash-Template: SELESAI. No description. TypeScript, 0 stars."></a><a href="https://github.com/Erlangga15/PortfolioWebsite-ReactVite"><img src="assets/quest-2.svg?v=8eb2545e" width="50%" alt="Quest PortfolioWebsite-ReactVite: SELESAI. PortfolioWebsite-LandingPage. TypeScript, 0 stars."></a></p>
 
